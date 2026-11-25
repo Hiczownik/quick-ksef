@@ -2,8 +2,11 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using QuickKsef.Api.IntegrationTests.Contractors;
+using QuickKsef.Application.Contractors;
 using QuickKsef.Infrastructure.Persistence;
 using Testcontainers.MsSql;
 
@@ -26,6 +29,10 @@ public sealed class QuickKsefApiFactory : WebApplicationFactory<Program>, IAsync
 
         // All test requests come from the same in-memory "IP", so the per-IP limit must not get in the way.
         builder.UseSetting("RateLimiting:AuthRequestsPerMinute", "100000");
+        builder.UseSetting("RateLimiting:VatLookupsPerMinute", "100000");
+
+        // Tests never call the real government API.
+        builder.ConfigureTestServices(services => services.AddSingleton<IVatWhiteList, FakeVatWhiteList>());
     }
 
     /// <summary>

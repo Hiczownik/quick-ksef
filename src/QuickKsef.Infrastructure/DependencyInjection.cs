@@ -2,10 +2,13 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using QuickKsef.Application.Auth;
 using QuickKsef.Application.Common;
+using QuickKsef.Application.Contractors;
 using QuickKsef.Infrastructure.Identity;
 using QuickKsef.Infrastructure.Persistence;
+using QuickKsef.Infrastructure.VatWhiteList;
 
 namespace QuickKsef.Infrastructure;
 
@@ -29,8 +32,29 @@ public static class DependencyInjection
         services.AddSingleton(TimeProvider.System);
 
         AddIdentity(services);
+        AddVatWhiteList(services);
 
         return services;
+    }
+
+    private static void AddVatWhiteList(IServiceCollection services)
+    {
+        services.AddMemoryCache();
+
+        services.AddOptions<VatWhiteListOptions>()
+            .BindConfiguration(VatWhiteListOptions.SectionName)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        services.AddHttpClient<IVatWhiteList, VatWhiteListClient>((sp, http) =>
+                http.BaseAddress = sp.GetRequiredService<IOptions<VatWhiteListOptions>>().Value.BaseAddress)
+            .AddStandardResilienceHandler(resilience =>
+            {
+                // A user is waiting for the form to fill in, so give up quickly and let them type the data.
+                resilience.AttemptTimeout.Timeout = TimeSpan.FromSeconds(4);
+                resilience.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(10);
+                resilience.Retry.MaxRetryAttempts = 2;
+            });
     }
 
     private static void AddIdentity(IServiceCollection services)

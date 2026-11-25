@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using QuickKsef.Application.Common;
 using QuickKsef.Domain.Companies;
+using QuickKsef.Domain.Contractors;
 
 namespace QuickKsef.Infrastructure.Persistence;
 
@@ -10,6 +11,8 @@ public class QuickKsefDbContext(DbContextOptions<QuickKsefDbContext> options)
     : IdentityDbContext<ApplicationUser, IdentityRole<Guid>, Guid>(options), IApplicationDbContext
 {
     public DbSet<Company> Companies => Set<Company>();
+
+    public DbSet<Contractor> Contractors => Set<Contractor>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

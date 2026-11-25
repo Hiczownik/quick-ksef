@@ -6,6 +6,9 @@ public enum ErrorType
     Unauthorized,
     NotFound,
     Conflict,
+
+    /// <summary>An external service (e.g. a government API) didn't answer properly.</summary>
+    Unavailable,
 }
 
 /// <summary>An expected failure, such as wrong credentials or a duplicate email.</summary>

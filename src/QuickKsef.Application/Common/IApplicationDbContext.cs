@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using QuickKsef.Domain.Companies;
+using QuickKsef.Domain.Contractors;
 
 namespace QuickKsef.Application.Common;
 
@@ -9,6 +10,8 @@ namespace QuickKsef.Application.Common;
 public interface IApplicationDbContext
 {
     DbSet<Company> Companies { get; }
+
+    DbSet<Contractor> Contractors { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken);
 }

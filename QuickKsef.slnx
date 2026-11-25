@@ -9,5 +9,6 @@
     <Project Path="tests/QuickKsef.Api.IntegrationTests/QuickKsef.Api.IntegrationTests.csproj" />
     <Project Path="tests/QuickKsef.Application.Tests/QuickKsef.Application.Tests.csproj" />
     <Project Path="tests/QuickKsef.Domain.Tests/QuickKsef.Domain.Tests.csproj" />
+    <Project Path="tests/QuickKsef.Infrastructure.Tests/QuickKsef.Infrastructure.Tests.csproj" />
   </Folder>
 </Solution>
