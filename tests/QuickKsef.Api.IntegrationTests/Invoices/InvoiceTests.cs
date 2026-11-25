@@ -278,6 +278,35 @@ public class InvoiceTests(QuickKsefApiFactory factory)
         Assert.Equal("7680002466", byBuyer.Items[0].BuyerNip);
     }
 
+    [Fact]
+    public async Task Pdf_is_downloaded_with_the_number_as_file_name()
+    {
+        var (client, contractorId) = await CreateSellerAsync();
+        var draft = await CreateDraftAsync(client, Draft(contractorId));
+        await client.PostAsync($"/api/invoices/{draft.Id}/issue", null);
+
+        var response = await client.GetAsync($"/api/invoices/{draft.Id}/pdf");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("application/pdf", response.Content.Headers.ContentType!.MediaType);
+        Assert.Equal($"{ExpectedNumber(1).Replace('/', '_')}.pdf", response.Content.Headers.ContentDisposition!.FileName);
+        var bytes = await response.Content.ReadAsByteArrayAsync();
+        Assert.Equal("%PDF"u8.ToArray(), bytes[..4]);
+    }
+
+    [Fact]
+    public async Task Pdf_of_another_users_invoice_is_not_found()
+    {
+        var (alice, contractorId) = await CreateSellerAsync();
+        var bob = await factory.CreateAuthenticatedClientAsync();
+        var draft = await CreateDraftAsync(alice, Draft(contractorId));
+
+        var response = await bob.GetAsync($"/api/invoices/{draft.Id}/pdf");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType!.MediaType);
+    }
+
     private sealed record IdDto(Guid Id);
 
     private sealed record PartyDto(string Name, string Nip);

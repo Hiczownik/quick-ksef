@@ -36,6 +36,19 @@ public sealed class InvoicesController : ApiControllerBase
         return result.IsSuccess ? Ok(result.Value) : ToProblem(result.Error!);
     }
 
+    /// <summary>The invoice as a PDF. A draft's PDF is marked "PROJEKT – NIE JEST FAKTURĄ" (draft, not an invoice).</summary>
+    [HttpGet("{id:guid}/pdf")]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK, "application/pdf")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Pdf(Guid id, [FromServices] GetInvoicePdfHandler handler, CancellationToken cancellationToken)
+    {
+        var result = await handler.HandleAsync(id, cancellationToken);
+
+        return result.IsSuccess
+            ? File(result.Value.Content, "application/pdf", result.Value.FileName)
+            : ToProblem(result.Error!);
+    }
+
     /// <summary>Creates a draft. Seller data is copied from the company profile, buyer data from the contractor.</summary>
     [HttpPost]
     [ProducesResponseType<InvoiceDto>(StatusCodes.Status201Created)]

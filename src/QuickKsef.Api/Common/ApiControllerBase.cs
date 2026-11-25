@@ -3,8 +3,9 @@ using QuickKsef.Domain.Common;
 
 namespace QuickKsef.Api.Common;
 
+// No [Produces("application/json")] here: it would also force errors to "application/json"
+// instead of RFC 9457's "application/problem+json", and break file downloads like the invoice PDF.
 [ApiController]
-[Produces("application/json")]
 public abstract class ApiControllerBase : ControllerBase
 {
     /// <summary>Turns an expected failure into an RFC 9457 problem details response.</summary>

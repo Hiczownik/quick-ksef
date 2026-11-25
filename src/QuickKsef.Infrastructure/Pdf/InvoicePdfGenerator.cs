@@ -1,0 +1,242 @@
+using System.Globalization;
+using QuestPDF.Fluent;
+using QuestPDF.Helpers;
+using QuestPDF.Infrastructure;
+using QuickKsef.Application.Invoices;
+using QuickKsef.Domain.Invoices;
+
+namespace QuickKsef.Infrastructure.Pdf;
+
+/// <summary>
+/// The printable invoice. Labels are in Polish: the app's UI is in English, but the document
+/// goes to Polish businesses and their accountants.
+/// </summary>
+internal sealed class InvoicePdfGenerator : IInvoicePdfGenerator
+{
+    private static readonly CultureInfo Polish = CultureInfo.GetCultureInfo("pl-PL");
+
+    public byte[] Generate(InvoiceDto invoice) => new InvoiceDocument(invoice).GeneratePdf();
+
+    private sealed class InvoiceDocument(InvoiceDto invoice) : IDocument
+    {
+        private static readonly Color Accent = Colors.Blue.Darken3;
+        private static readonly Color LineColor = Colors.Grey.Lighten1;
+
+        private static readonly string[] SummaryTitles = ["Stawka", "Netto", "VAT", "Brutto"];
+
+        private bool IsDraft => invoice.Status == InvoiceStatus.Draft;
+
+        public DocumentMetadata GetMetadata() => new()
+        {
+            Title = IsDraft ? "Projekt faktury" : $"Faktura {invoice.Number}",
+            Author = invoice.Seller.Name,
+            Creator = "QuickKsef",
+        };
+
+        public void Compose(IDocumentContainer container)
+        {
+            container.Page(page =>
+            {
+                page.Size(PageSizes.A4);
+                page.Margin(36);
+                page.DefaultTextStyle(text => text.FontSize(9));
+
+                page.Header().Element(ComposeHeader);
+                page.Content().PaddingVertical(16).Element(ComposeContent);
+                page.Footer().AlignCenter().Text(text =>
+                {
+                    text.DefaultTextStyle(style => style.FontSize(7).FontColor(Colors.Grey.Darken1));
+                    text.Span("Strona ");
+                    text.CurrentPageNumber();
+                    text.Span(" z ");
+                    text.TotalPages();
+                });
+            });
+        }
+
+        private void ComposeHeader(IContainer container)
+        {
+            container.Row(row =>
+            {
+                row.RelativeItem().Column(column =>
+                {
+                    if (IsDraft)
+                    {
+                        column.Item().Text("PROJEKT – NIE JEST FAKTURĄ").FontSize(16).Bold().FontColor(Colors.Red.Darken2);
+                    }
+                    else
+                    {
+                        column.Item().Text("Faktura VAT").FontSize(16).Bold().FontColor(Accent);
+                        column.Item().Text($"nr {invoice.Number}").FontSize(12).Bold();
+                    }
+                });
+
+                row.ConstantItem(180).Column(column =>
+                {
+                    column.Spacing(2);
+                    DateLine(column, "Data wystawienia:", invoice.IssueDate is { } issued ? FormatDate(issued) : "—");
+                    DateLine(column, "Data sprzedaży:", FormatDate(invoice.SaleDate));
+                });
+            });
+        }
+
+        private static void DateLine(ColumnDescriptor column, string label, string value) =>
+            column.Item().Row(row =>
+            {
+                row.RelativeItem().AlignRight().Text(label).FontColor(Colors.Grey.Darken2);
+                row.ConstantItem(70).AlignRight().Text(value);
+            });
+
+        private void ComposeContent(IContainer container)
+        {
+            container.Column(column =>
+            {
+                column.Spacing(16);
+
+                column.Item().Row(row =>
+                {
+                    row.RelativeItem().Element(c => ComposeParty(c, "Sprzedawca", invoice.Seller));
+                    row.ConstantItem(24);
+                    row.RelativeItem().Element(c => ComposeParty(c, "Nabywca", invoice.Buyer));
+                });
+
+                column.Item().Element(ComposeLines);
+
+                column.Item().Row(row =>
+                {
+                    row.RelativeItem().Element(ComposePayment);
+                    row.ConstantItem(24);
+                    row.RelativeItem().Element(ComposeVatSummary);
+                });
+
+                if (invoice.VatExemptionBasis is { } basis)
+                {
+                    column.Item().Text(text =>
+                    {
+                        text.Span("Podstawa zwolnienia z VAT: ").Bold();
+                        text.Span(basis);
+                    });
+                }
+            });
+        }
+
+        private static void ComposeParty(IContainer container, string title, InvoicePartyDto party)
+        {
+            container.Column(column =>
+            {
+                column.Item().BorderBottom(1).BorderColor(LineColor).PaddingBottom(2)
+                    .Text(title).Bold().FontColor(Accent);
+                column.Item().PaddingTop(4).Text(party.Name).Bold();
+                column.Item().Text(party.Street);
+                column.Item().Text($"{party.PostalCode} {party.City}");
+                column.Item().Text($"NIP: {party.Nip}");
+            });
+        }
+
+        private void ComposeLines(IContainer container)
+        {
+            container.Table(table =>
+            {
+                table.ColumnsDefinition(columns =>
+                {
+                    columns.ConstantColumn(22);   // Lp.
+                    columns.RelativeColumn(4);    // Nazwa
+                    columns.RelativeColumn(1f);   // Ilość
+                    columns.RelativeColumn(0.8f); // J.m.
+                    columns.RelativeColumn(1.5f); // Cena netto
+                    columns.RelativeColumn(0.7f); // VAT
+                    columns.RelativeColumn(1.6f); // Wartość netto
+                });
+
+                table.Header(header =>
+                {
+                    string[] titles = ["Lp.", "Nazwa towaru lub usługi", "Ilość", "J.m.", "Cena netto", "VAT", "Wartość netto"];
+                    for (var i = 0; i < titles.Length; i++)
+                    {
+                        var cell = header.Cell().Background(Accent).Padding(4);
+                        var text = i is 0 or 1 or 3 ? cell.Text(titles[i]) : cell.AlignRight().Text(titles[i]);
+                        text.FontColor(Colors.White).Bold();
+                    }
+                });
+
+                foreach (var line in invoice.Lines)
+                {
+                    Cell(table).Text(line.Position.ToString(Polish));
+                    Cell(table).Text(line.Name);
+                    Cell(table).AlignRight().Text(FormatQuantity(line.Quantity));
+                    Cell(table).Text(line.Unit);
+                    Cell(table).AlignRight().Text(FormatMoney(line.UnitNetPrice));
+                    Cell(table).AlignRight().Text(FormatRate(line.VatRate));
+                    Cell(table).AlignRight().Text(FormatMoney(line.NetAmount));
+                }
+            });
+        }
+
+        private static IContainer Cell(TableDescriptor table) =>
+            table.Cell().BorderBottom(0.5f).BorderColor(LineColor).Padding(4);
+
+        private void ComposeVatSummary(IContainer container)
+        {
+            container.Table(table =>
+            {
+                table.ColumnsDefinition(columns =>
+                {
+                    columns.RelativeColumn();
+                    columns.RelativeColumn(1.3f);
+                    columns.RelativeColumn(1.3f);
+                    columns.RelativeColumn(1.3f);
+                });
+
+                foreach (var title in SummaryTitles)
+                {
+                    table.Cell().BorderBottom(1).BorderColor(LineColor).Padding(3).AlignRight().Text(title).Bold();
+                }
+
+                foreach (var total in invoice.VatSummary)
+                {
+                    table.Cell().Padding(3).AlignRight().Text(FormatRate(total.VatRate));
+                    table.Cell().Padding(3).AlignRight().Text(FormatMoney(total.Net));
+                    table.Cell().Padding(3).AlignRight().Text(FormatMoney(total.Vat));
+                    table.Cell().Padding(3).AlignRight().Text(FormatMoney(total.Gross));
+                }
+
+                table.Cell().BorderTop(1).BorderColor(LineColor).Padding(3).AlignRight().Text("Razem").Bold();
+                table.Cell().BorderTop(1).BorderColor(LineColor).Padding(3).AlignRight().Text(FormatMoney(invoice.NetTotal)).Bold();
+                table.Cell().BorderTop(1).BorderColor(LineColor).Padding(3).AlignRight().Text(FormatMoney(invoice.VatTotal)).Bold();
+                table.Cell().BorderTop(1).BorderColor(LineColor).Padding(3).AlignRight().Text(FormatMoney(invoice.GrossTotal)).Bold();
+            });
+        }
+
+        private void ComposePayment(IContainer container)
+        {
+            container.Column(column =>
+            {
+                column.Spacing(3);
+                column.Item().Text(text =>
+                {
+                    text.Span("Do zapłaty: ").FontSize(12).Bold();
+                    text.Span($"{FormatMoney(invoice.GrossTotal)} {invoice.Currency}").FontSize(12).Bold().FontColor(Accent);
+                });
+                column.Item().Text($"Sposób płatności: {(invoice.PaymentMethod == PaymentMethod.Transfer ? "przelew" : "gotówka")}");
+                column.Item().Text($"Termin płatności: {FormatDate(invoice.DueDate)}");
+
+                if (invoice.PaymentMethod == PaymentMethod.Transfer && invoice.SellerBankAccount is { } account)
+                {
+                    column.Item().Text($"Numer konta: {FormatAccount(account)}");
+                }
+            });
+        }
+
+        private static string FormatDate(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+        private static string FormatMoney(decimal amount) => amount.ToString("N2", Polish);
+
+        private static string FormatQuantity(decimal quantity) => quantity.ToString("0.######", Polish);
+
+        private static string FormatRate(string code) => code is "zw" or "np" ? code : $"{code}%";
+
+        /// <summary>"61 1090 1014 0000 0712 1981 2874": the usual way to print a Polish account number.</summary>
+        private static string FormatAccount(string digits) =>
+            digits[..2] + " " + string.Join(' ', Enumerable.Range(0, 6).Select(i => digits.Substring(2 + (i * 4), 4)));
+    }
+}
