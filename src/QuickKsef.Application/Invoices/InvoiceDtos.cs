@@ -1,0 +1,82 @@
+using QuickKsef.Domain.Common;
+using QuickKsef.Domain.Invoices;
+
+namespace QuickKsef.Application.Invoices;
+
+public sealed record InvoiceLineRequest(string? Name, decimal? Quantity, string? Unit, decimal? UnitNetPrice, string? VatRate);
+
+/// <summary>The draft as the user fills it in. Seller data comes from the company profile.</summary>
+public sealed record SaveInvoiceRequest(
+    Guid? ContractorId,
+    DateOnly? SaleDate,
+    DateOnly? DueDate,
+    PaymentMethod? PaymentMethod,
+    string? VatExemptionBasis,
+    IReadOnlyList<InvoiceLineRequest>? Lines);
+
+public sealed record InvoicePartyDto(string Name, string Nip, string Street, string PostalCode, string City, string CountryCode)
+{
+    public static InvoicePartyDto From(InvoiceParty party) => new(
+        party.Name, party.Nip.Value, party.Address.Street, party.Address.PostalCode, party.Address.City, Address.CountryCode);
+}
+
+public sealed record InvoiceLineDto(
+    int Position, string Name, decimal Quantity, string Unit, decimal UnitNetPrice, string VatRate, decimal NetAmount);
+
+public sealed record VatRateTotalDto(string VatRate, decimal Net, decimal Vat, decimal Gross);
+
+public sealed record InvoiceDto(
+    Guid Id,
+    string? Number,
+    InvoiceStatus Status,
+    DateOnly? IssueDate,
+    DateOnly SaleDate,
+    DateOnly DueDate,
+    PaymentMethod PaymentMethod,
+    string Currency,
+    InvoicePartyDto Seller,
+    string? SellerBankAccount,
+    InvoicePartyDto Buyer,
+    string? VatExemptionBasis,
+    IReadOnlyList<InvoiceLineDto> Lines,
+    IReadOnlyList<VatRateTotalDto> VatSummary,
+    decimal NetTotal,
+    decimal VatTotal,
+    decimal GrossTotal)
+{
+    public static InvoiceDto From(Invoice invoice) => new(
+        invoice.Id,
+        invoice.Number,
+        invoice.Status,
+        invoice.IssueDate,
+        invoice.SaleDate,
+        invoice.DueDate,
+        invoice.PaymentMethod,
+        invoice.Currency,
+        InvoicePartyDto.From(invoice.Seller),
+        invoice.SellerBankAccount?.Value,
+        InvoicePartyDto.From(invoice.Buyer),
+        invoice.VatExemptionBasis,
+        invoice.Lines
+            .OrderBy(l => l.Position)
+            .Select(l => new InvoiceLineDto(
+                l.Position, l.Name, l.Quantity, l.Unit, l.UnitNetPrice, l.VatRate.Code, l.NetAmount))
+            .ToList(),
+        invoice.VatSummary().Select(t => new VatRateTotalDto(t.VatRate.Code, t.Net, t.Vat, t.Gross)).ToList(),
+        invoice.NetTotal,
+        invoice.VatTotal,
+        invoice.GrossTotal);
+}
+
+/// <summary>One row of the invoice list.</summary>
+public sealed record InvoiceSummaryDto(
+    Guid Id,
+    string? Number,
+    InvoiceStatus Status,
+    DateOnly? IssueDate,
+    DateOnly SaleDate,
+    DateOnly DueDate,
+    string BuyerName,
+    string BuyerNip,
+    decimal GrossTotal,
+    string Currency);

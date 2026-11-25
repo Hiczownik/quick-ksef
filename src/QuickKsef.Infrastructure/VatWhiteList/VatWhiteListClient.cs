@@ -22,9 +22,6 @@ internal sealed partial class VatWhiteListClient(
     IOptions<VatWhiteListOptions> options,
     ILogger<VatWhiteListClient> logger) : IVatWhiteList
 {
-    // The register works on Polish calendar days.
-    private static readonly TimeZoneInfo PolandTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Warsaw");
-
     public async Task<Result<VatSubject>> FindByNipAsync(Nip nip, CancellationToken cancellationToken)
     {
         var cacheKey = $"vat-white-list:{nip.Value}";
@@ -33,8 +30,7 @@ internal sealed partial class VatWhiteListClient(
             return cached!.Subject is null ? VatWhiteListErrors.NotFound : cached.Subject;
         }
 
-        var today = TimeZoneInfo.ConvertTime(timeProvider.GetUtcNow(), PolandTimeZone)
-            .ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var today = PolishCalendar.Today(timeProvider).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
         SearchResponse? body;
         try
