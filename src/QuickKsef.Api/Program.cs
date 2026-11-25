@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using QuickKsef.Api.Auth;
 using QuickKsef.Application;
 using QuickKsef.Application.Common;
@@ -12,7 +13,9 @@ builder.Services.AddApiAuthentication(builder.Configuration);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, HttpContextCurrentUser>();
 
-builder.Services.AddControllers();
+builder.Services.AddControllers()
+    // Enums as text ("Active"), not numbers, so the API is readable and reordering an enum can't break clients.
+    .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddOpenApi();
 
 // Every error response uses the RFC 9457 "problem details" format.

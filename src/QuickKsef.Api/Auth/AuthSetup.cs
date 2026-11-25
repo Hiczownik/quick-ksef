@@ -11,6 +11,8 @@ namespace QuickKsef.Api.Auth;
 public static class RateLimitPolicies
 {
     public const string Auth = "auth";
+
+    public const string VatLookup = "vat-lookup";
 }
 
 public static class AuthSetup
@@ -41,6 +43,7 @@ public static class AuthSetup
             .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
 
         var authRequestsPerMinute = configuration.GetValue("RateLimiting:AuthRequestsPerMinute", 10);
+        var vatLookupsPerMinute = configuration.GetValue("RateLimiting:VatLookupsPerMinute", 10);
 
         services.AddRateLimiter(options =>
         {
@@ -53,6 +56,18 @@ public static class AuthSetup
                     _ => new FixedWindowRateLimiterOptions
                     {
                         PermitLimit = authRequestsPerMinute,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0,
+                    }));
+
+            // The VAT register limits requests per day for the whole server, so one user
+            // must not be able to use up the limit for everybody. A limit per user.
+            options.AddPolicy(RateLimitPolicies.VatLookup, context =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    context.User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value ?? "anonymous",
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = vatLookupsPerMinute,
                         Window = TimeSpan.FromMinutes(1),
                         QueueLimit = 0,
                     }));

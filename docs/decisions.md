@@ -102,3 +102,28 @@ Each use case is a small `...Handler` class in its feature folder (`Companies/Sa
 ## One company per user
 
 A unique index on `Companies.OwnerId` enforces it in the database, not only in code. The company is read and written through `/api/company` for the current user only, so one user can never address another user's company. Changing the NIP after invoices exist will be blocked once invoices are added.
+
+## Contractors belong to the user, with a unique NIP per user
+
+A unique index on `(OwnerId, Nip)` stops the same buyer from being added twice; two different users can still have the same contractor. Every query filters by the current user, and another user's contractor returns 404, not 403, so ids of other users' data can't be probed. Only Polish contractors with a NIP for now; foreign buyers can be added later.
+
+Deleting a contractor is allowed. Invoices will keep their own copy of the buyer's data, because an invoice must show the data valid on the day it was issued, not today's.
+
+## Biała lista VAT lookup fills in the form, but doesn't save anything
+
+`GET /api/contractors/lookup?nip=...` asks the Ministry of Finance register (`wl-api.mf.gov.pl`) and returns the name, address and VAT status. The user checks the data and saves it with the normal create endpoint, so the register is a convenience, not a dependency: when it's down, the user types the data by hand.
+
+- **Interface in Application, client in Infrastructure.** `IVatWhiteList` describes what the use case needs; tests replace it with a fake and never call the real API.
+- **Caching (12 h, `IMemoryCache`).** The API has a daily request limit per IP address, shared by all users of the server. "Not found" is cached too; failures are not.
+- **Per-user rate limit** on the lookup endpoint, so one user can't use up the daily limit for everybody.
+- **Resilience** (`Microsoft.Extensions.Http.Resilience`): short timeouts and 2 retries, because a user is waiting for the form. Failures become a `503` with code `VatWhiteList.Unavailable` instead of a `500`.
+- **Address parsing.** The register returns one line (`"ŚWIĘTOKRZYSKA 12, 00-916 WARSZAWA"`). It's split at the last comma before the postal code; an unknown format goes into "street" for the user to fix.
+- **Polish date.** The `date` parameter uses the Europe/Warsaw calendar day, not the server's UTC day.
+
+## Paging returns the total count
+
+Lists return `{ items, page, pageSize, totalCount }`, which is what an Angular Material paginator needs. Invalid page numbers and sizes are clamped (max 100) instead of rejected.
+
+## Enums as strings in JSON
+
+`JsonStringEnumConverter` makes the API return `"Active"` instead of `0`. Responses are readable, and reordering an enum can't silently change what clients receive.
