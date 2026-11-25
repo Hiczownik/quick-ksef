@@ -7,6 +7,11 @@ public sealed class ValidationErrors
 
     public bool Any => _errors.Count > 0;
 
+    /// <summary>Number of messages so far, to tell whether a step added any.</summary>
+    public int Count => _errors.Values.Sum(messages => messages.Count);
+
+    public bool Contains(string field) => _errors.ContainsKey(field);
+
     public void Add(string field, string message)
     {
         if (!_errors.TryGetValue(field, out var messages))

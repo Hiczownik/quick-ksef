@@ -1,18 +1,39 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using QuickKsef.Application.Common;
 using QuickKsef.Domain.Companies;
 using QuickKsef.Domain.Contractors;
+using QuickKsef.Domain.Invoices;
 
 namespace QuickKsef.Infrastructure.Persistence;
 
 public class QuickKsefDbContext(DbContextOptions<QuickKsefDbContext> options)
     : IdentityDbContext<ApplicationUser, IdentityRole<Guid>, Guid>(options), IApplicationDbContext
 {
+    // SQL Server error numbers for "duplicate key in a unique index / unique constraint".
+    private const int UniqueIndexViolation = 2601;
+    private const int UniqueConstraintViolation = 2627;
+
     public DbSet<Company> Companies => Set<Company>();
 
     public DbSet<Contractor> Contractors => Set<Contractor>();
+
+    public DbSet<Invoice> Invoices => Set<Invoice>();
+
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        }
+        catch (DbUpdateException exception) when (
+            exception.InnerException is SqlException { Number: UniqueIndexViolation or UniqueConstraintViolation })
+        {
+            throw new UniqueConstraintViolationException("A unique index was violated.", exception);
+        }
+    }
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

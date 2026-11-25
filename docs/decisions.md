@@ -127,3 +127,43 @@ Lists return `{ items, page, pageSize, totalCount }`, which is what an Angular M
 ## Enums as strings in JSON
 
 `JsonStringEnumConverter` makes the API return `"Active"` instead of `0`. Responses are readable, and reordering an enum can't silently change what clients receive.
+
+## Invoices copy the seller and the buyer
+
+An invoice stores its own copy of the seller (from the company profile) and the buyer (from the contractor), not a foreign key. An issued invoice must keep showing the data valid on the day it was issued, even if the company moves or the contractor is deleted. The copy is refreshed every time a draft is saved, and frozen when it's issued: what you see in the draft is what gets issued.
+
+## Only drafts can change
+
+`Draft → Issued`. A draft can be edited and deleted; an issued invoice can't (409 `Invoice.NotDraft`). Mistakes will be fixed with correction invoices, as the law requires. The issue date is set to today (Polish calendar day) at the moment of issuing, and the due date can't be before it.
+
+## Gap-free numbering without a counter table
+
+Numbers are `FV/{year}/{month}/{nnn}`, per user, restarting every month. The next number is "highest number this month + 1", computed when issuing:
+
+- **No gaps:** a number exists only once an invoice with it has been saved. A separate counter could be incremented and then the invoice save fail, leaving a gap.
+- **No duplicates:** a unique index on `(OwnerId, Number)`. When two invoices are issued at the same moment, both pick the same number; the database rejects the second, and the handler tries again with fresh data (up to 10 times).
+- **One draft issued twice at the same moment:** a `rowversion` column makes the second update fail, and on retry the invoice is already issued (409).
+- An integration test issues 5 invoices in parallel and checks the numbers are exactly 001–005. With retries turned off, this test fails, so it really exercises the race.
+
+`UniqueConstraintViolationException` is defined in Application and thrown by the DbContext for SQL Server errors 2601/2627, so the use case doesn't depend on SQL Server. The same exception now also turns a race on a duplicate contractor NIP into a 409.
+
+## VAT is calculated per rate, rounded half up
+
+- Line net = quantity × unit net price, rounded to grosze.
+- For each VAT rate: VAT = sum of line nets × rate, rounded once. Rounding VAT on every line and adding it up can differ by a few grosze from the per-rate total that the invoice summary must show.
+- Rounding is `MidpointRounding.AwayFromZero` (half a grosz rounds up). The .NET default for `Math.Round` is banker's rounding (to even), which would turn 0.125 into 0.12.
+- Prices are net. Pricing from gross amounts is a different calculation method and is out of scope.
+
+## No Money type (changed from the plan)
+
+The plan mentioned a `Money` value object. Every amount on an invoice is in the invoice's single currency, so a `Money` type would repeat the same currency in every field and every column. Amounts are `decimal(18,2)` (quantity `decimal(18,6)`), the currency is one column on the invoice, and rounding lives in one place (`Grosz.Round`).
+
+## Invoice rules from the VAT act
+
+- `zw` (exempt) lines require the legal basis of the exemption.
+- Payment by transfer requires a bank account in the company profile.
+- VAT rates are a small value object (`VatRate`) identified by the codes used on invoices and in KSeF: `23`, `8`, `5`, `0`, `zw`, `np`.
+
+## Lines are an owned collection
+
+Invoice lines are an EF Core owned collection in their own table, always loaded and saved with the invoice (the aggregate). They have a database-generated key, because a saved draft replaces all of its lines. Totals are stored on the invoice so lists and the dashboard can sum them in SQL. Lists are ordered by `CreatedAt`, not by `Id`: SQL Server sorts `uniqueidentifier` in its own byte order, so version 7 GUIDs aren't chronological there.

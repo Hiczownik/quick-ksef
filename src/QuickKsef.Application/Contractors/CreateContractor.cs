@@ -24,7 +24,15 @@ public sealed class CreateContractorHandler(IApplicationDbContext db, ICurrentUs
 
         var contractor = Contractor.Create(currentUser.Id, details.Value);
         db.Contractors.Add(contractor);
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (UniqueConstraintViolationException)
+        {
+            // The same NIP was added by a parallel request after the check above.
+            return ContractorErrors.DuplicateNip;
+        }
 
         return ContractorDto.From(contractor);
     }

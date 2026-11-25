@@ -38,7 +38,7 @@ web/                         Angular app
 
 - Invoice lifecycle: `Draft → Issued → SentToKsef → Accepted / Rejected`. Issued invoices are immutable; mistakes are fixed with a correction invoice.
 - Numbering is sequential without gaps (`FV/2026/11/001`) and safe under concurrent issuing.
-- Money uses `decimal` and a `Money` value object; VAT rounding is applied consistently.
+- Money uses `decimal`; the currency is set once per invoice. VAT is calculated per rate and rounded half up to grosze.
 - VAT rates: 23, 8, 5, 0, zw (exempt), np (outside Polish VAT).
 - Issue date, sale date and payment due date are separate.
 - Foreign-currency VAT is converted with the NBP rate from the last business day before the sale date.
@@ -55,8 +55,8 @@ web/                         Angular app
 - [x] Contractors, auto-filled from the Biała lista VAT API by NIP
 
 ### Week 2: invoices (backend)
-- [ ] Create, edit draft, issue, list with filters and paging
-- [ ] Numbering, totals, validation
+- [x] Create, edit draft, issue, list with filters and paging
+- [x] Numbering, totals, validation
 - [ ] PDF generation
 - [ ] Unit and integration tests (Testcontainers)
 

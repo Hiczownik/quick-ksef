@@ -1,0 +1,179 @@
+using System.Globalization;
+using QuickKsef.Domain.Common;
+
+namespace QuickKsef.Domain.Invoices;
+
+public enum InvoiceStatus
+{
+    /// <summary>Editable, no number yet.</summary>
+    Draft,
+
+    /// <summary>Has a number and can never change again. Mistakes are fixed with a correction invoice.</summary>
+    Issued,
+}
+
+/// <summary>Totals of all lines with one VAT rate, as printed in the invoice summary.</summary>
+public sealed record VatRateTotal(VatRate VatRate, decimal Net, decimal Vat, decimal Gross);
+
+/// <summary>A sales invoice. Amounts are in <see cref="Currency"/>; only PLN for now.</summary>
+public sealed class Invoice
+{
+    public const string DefaultCurrency = "PLN";
+
+    private readonly List<InvoiceLine> _lines = [];
+
+    // For EF Core.
+    private Invoice()
+    {
+    }
+
+    public Guid Id { get; private set; }
+
+    public Guid OwnerId { get; private set; }
+
+    public InvoiceStatus Status { get; private set; }
+
+    /// <summary>"FV/2026/11/001". Null while the invoice is a draft.</summary>
+    public string? Number { get; private set; }
+
+    /// <summary>Position in the month's numbering; the source of <see cref="Number"/>.</summary>
+    public int? SequenceNumber { get; private set; }
+
+    /// <summary>The day the invoice was issued. Null while it's a draft.</summary>
+    public DateOnly? IssueDate { get; private set; }
+
+    public DateOnly SaleDate { get; private set; }
+
+    public DateOnly DueDate { get; private set; }
+
+    public PaymentMethod PaymentMethod { get; private set; }
+
+    public string Currency { get; private set; } = DefaultCurrency;
+
+    public InvoiceParty Seller { get; private set; } = null!;
+
+    public BankAccountNumber? SellerBankAccount { get; private set; }
+
+    public InvoiceParty Buyer { get; private set; } = null!;
+
+    public string? VatExemptionBasis { get; private set; }
+
+    public IReadOnlyList<InvoiceLine> Lines => _lines;
+
+    // Stored, not only calculated, so lists and the dashboard can sum them in SQL.
+    public decimal NetTotal { get; private set; }
+
+    public decimal VatTotal { get; private set; }
+
+    public decimal GrossTotal { get; private set; }
+
+    public DateTimeOffset CreatedAt { get; private set; }
+
+    public static Invoice CreateDraft(Guid ownerId, InvoiceContent content, DateTimeOffset createdAt)
+    {
+        var invoice = new Invoice
+        {
+            Id = Guid.CreateVersion7(),
+            OwnerId = ownerId,
+            Status = InvoiceStatus.Draft,
+            CreatedAt = createdAt,
+        };
+        invoice.Apply(content);
+        return invoice;
+    }
+
+    public Result UpdateDraft(InvoiceContent content)
+    {
+        if (Status != InvoiceStatus.Draft)
+        {
+            return InvoiceErrors.NotDraft;
+        }
+
+        Apply(content);
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// Gives the invoice its number and freezes it.
+    /// </summary>
+    /// <param name="today">The issue date (Polish calendar day).</param>
+    /// <param name="sequenceNumber">The next free number in <paramref name="today"/>'s month.</param>
+    public Result Issue(DateOnly today, int sequenceNumber)
+    {
+        if (Status != InvoiceStatus.Draft)
+        {
+            return InvoiceErrors.NotDraft;
+        }
+
+        if (DueDate < today)
+        {
+            return InvoiceErrors.DueDateInPast;
+        }
+
+        Status = InvoiceStatus.Issued;
+        IssueDate = today;
+        SequenceNumber = sequenceNumber;
+        Number = FormatNumber(today, sequenceNumber);
+        return Result.Success();
+    }
+
+    public static string FormatNumber(DateOnly issueDate, int sequenceNumber) =>
+        string.Create(CultureInfo.InvariantCulture, $"FV/{issueDate.Year}/{issueDate.Month:00}/{sequenceNumber:000}");
+
+    /// <summary>
+    /// VAT is calculated once per rate from the sum of net amounts, not per line and then added up.
+    /// Rounding per line could make the total VAT differ by a few grosze from what the law expects.
+    /// </summary>
+    public IReadOnlyList<VatRateTotal> VatSummary() => CalculateVatSummary(_lines);
+
+    private static List<VatRateTotal> CalculateVatSummary(IEnumerable<InvoiceLine> lines) => lines
+        .GroupBy(l => l.VatRate)
+        .OrderBy(g => g.Key.Order)
+        .Select(g =>
+        {
+            var net = g.Sum(l => l.NetAmount);
+            var vat = Grosz.Round(net * g.Key.Percent / 100m);
+            return new VatRateTotal(g.Key, net, vat, net + vat);
+        })
+        .ToList();
+
+    private void Apply(InvoiceContent content)
+    {
+        Seller = content.Seller;
+        SellerBankAccount = content.SellerBankAccount;
+        Buyer = content.Buyer;
+        SaleDate = content.SaleDate;
+        DueDate = content.DueDate;
+        PaymentMethod = content.PaymentMethod;
+        VatExemptionBasis = content.VatExemptionBasis;
+
+        _lines.Clear();
+        _lines.AddRange(content.Lines);
+
+        var summary = CalculateVatSummary(_lines);
+        NetTotal = summary.Sum(s => s.Net);
+        VatTotal = summary.Sum(s => s.Vat);
+        GrossTotal = summary.Sum(s => s.Gross);
+    }
+}
+
+public static class InvoiceErrors
+{
+    public static readonly Error NotFound = new("Invoice.NotFound", "Invoice not found.", ErrorType.NotFound);
+
+    public static readonly Error NotDraft = new(
+        "Invoice.NotDraft",
+        "An issued invoice can't be changed or deleted. Fix mistakes with a correction invoice.",
+        ErrorType.Conflict);
+
+    public static readonly Error ChangedByAnotherRequest = new(
+        "Invoice.Changed",
+        "The invoice was changed in the meantime, e.g. in another tab. Reload it and try again.",
+        ErrorType.Conflict);
+
+    public static readonly Error DueDateInPast = new(
+        "Invoice.DueDateInPast",
+        "The payment due date is before today. Change it before issuing the invoice.",
+        ErrorType.Validation,
+        new Dictionary<string, string[]> { ["dueDate"] = ["The payment due date can't be before the issue date."] });
+}
