@@ -20,7 +20,21 @@ public sealed class QuickKsefApiFactory : WebApplicationFactory<Program>, IAsync
     {
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:Database", _database.GetConnectionString());
+        builder.UseSetting("Jwt:SigningKey", "integration-tests-signing-key-not-a-real-secret-0123456789");
+
+        // All test requests come from the same in-memory "IP", so the per-IP limit must not get in the way.
+        builder.UseSetting("RateLimiting:AuthRequestsPerMinute", "100000");
     }
+
+    /// <summary>
+    /// A client over HTTPS (the refresh cookie is Secure) that doesn't store cookies,
+    /// so each test decides exactly which cookie it sends.
+    /// </summary>
+    public HttpClient CreateApiClient() => CreateClient(new WebApplicationFactoryClientOptions
+    {
+        BaseAddress = new Uri("https://localhost"),
+        HandleCookies = false,
+    });
 
     public async Task InitializeAsync()
     {

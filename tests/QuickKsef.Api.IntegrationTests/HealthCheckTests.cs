@@ -8,7 +8,7 @@ public class HealthCheckTests(QuickKsefApiFactory factory)
     [Fact]
     public async Task Health_endpoint_returns_200_when_database_is_reachable()
     {
-        var client = factory.CreateClient();
+        var client = factory.CreateApiClient();
 
         var response = await client.GetAsync("/health");
 

@@ -1,6 +1,9 @@
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using QuickKsef.Application.Auth;
+using QuickKsef.Infrastructure.Identity;
 using QuickKsef.Infrastructure.Persistence;
 
 namespace QuickKsef.Infrastructure;
@@ -21,6 +24,34 @@ public static class DependencyInjection
         services.AddHealthChecks()
             .AddDbContextCheck<QuickKsefDbContext>("database");
 
+        services.AddSingleton(TimeProvider.System);
+
+        AddIdentity(services);
+
         return services;
+    }
+
+    private static void AddIdentity(IServiceCollection services)
+    {
+        services.AddOptions<JwtOptions>()
+            .BindConfiguration(JwtOptions.SectionName)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        services.AddIdentityCore<ApplicationUser>(options =>
+            {
+                options.User.RequireUniqueEmail = true;
+
+                options.Password.RequiredLength = 10;
+                options.Password.RequireNonAlphanumeric = false;
+
+                options.Lockout.AllowedForNewUsers = true;
+                options.Lockout.MaxFailedAccessAttempts = 5;
+                options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+            })
+            .AddEntityFrameworkStores<QuickKsefDbContext>();
+
+        services.AddScoped<TokenService>();
+        services.AddScoped<IAuthService, AuthService>();
     }
 }

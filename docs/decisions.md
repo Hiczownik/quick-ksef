@@ -55,3 +55,28 @@ Tests start a throwaway SQL Server container instead of using an in-memory datab
 ## Retry on transient database errors
 
 `EnableRetryOnFailure` retries short-lived connection errors. It matters for the planned Azure SQL serverless database, which pauses when idle and takes a moment to wake up.
+
+## Result type for expected errors
+
+Expected failures (wrong password, duplicate email) are returned as `Result` / `Result<T>` with an `Error` (code, message, type), not thrown as exceptions. Exceptions stay for bugs and infrastructure failures. Controllers turn an `Error` into an RFC 9457 problem details response with a stable `code` field the frontend can rely on.
+
+## JWT access token + refresh token in an HttpOnly cookie
+
+- The **access token** (JWT, 15 minutes) is returned in the response body. The Angular app keeps it in memory, never in `localStorage`, where any XSS could read it.
+- The **refresh token** (random 64 bytes, 7 days) is sent only as an `HttpOnly`, `Secure`, `SameSite=Strict` cookie limited to `/api/auth`. JavaScript can't read it, and other sites can't make the browser send it (CSRF).
+- Only a **SHA-256 hash** of each refresh token is stored in the database.
+
+## Refresh token rotation with reuse detection
+
+Every refresh issues a new refresh token and revokes the old one. If a revoked token is used again, it was probably stolen, so all sessions of that user are revoked. A `rowversion` column makes two simultaneous refreshes with the same token fail safely: only one wins.
+
+## Secure by default authorization
+
+A fallback policy requires an authenticated user on every endpoint. Public endpoints (register, login, refresh, logout, health) are marked `[AllowAnonymous]` explicitly, so forgetting `[Authorize]` on a new controller can't expose it.
+
+## Login protection
+
+- Same error for unknown email and wrong password, so login doesn't reveal which emails have an account. (Registration does say "email taken"; avoiding that requires email confirmation, which is out of scope.)
+- Account lockout for 15 minutes after 5 failed attempts.
+- Rate limit of 10 requests per minute per IP on register, login and refresh. Behind a reverse proxy, forwarded headers must be configured so the real client IP is used (deployment task).
+- Passwords: at least 10 characters, no special characters required (length matters more than complexity rules).

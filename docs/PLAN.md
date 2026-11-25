@@ -50,7 +50,7 @@ web/                         Angular app
 - [x] Solution structure, shared build settings, CI
 - [x] Docker Compose with SQL Server
 - [x] EF Core + first migration (Identity schema), Testcontainers integration tests
-- [ ] Registration and login (Identity + JWT)
+- [x] Registration and login (Identity + JWT access token, rotating refresh token in HttpOnly cookie)
 - [ ] Company profile (NIP, address, bank account)
 - [ ] Contractors, auto-filled from the Biała lista VAT API by NIP
 
@@ -77,7 +77,7 @@ web/                         Angular app
 - [ ] Foreign-currency invoices (NBP rates)
 - [ ] Dashboard: revenue per month, unpaid and overdue invoices
 - [ ] Correction invoices (if time allows)
-- [ ] Deployment, README with screenshots and architecture diagram
+- [ ] Deployment (incl. forwarded headers for rate limiting behind the proxy), README with screenshots and architecture diagram
 
 ## Out of scope
 
