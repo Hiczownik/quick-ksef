@@ -1,0 +1,84 @@
+# QuickKsef: project plan
+
+An invoicing app for Polish small businesses, integrated with KSeF (Krajowy System e-Faktur, the national e-invoicing system).
+
+## Stack
+
+| Part | Choice |
+|---|---|
+| Backend | .NET 10, ASP.NET Core controllers |
+| Database | SQL Server (Docker locally), EF Core migrations |
+| Auth | ASP.NET Core Identity + JWT (access + refresh token) |
+| Background jobs | Hangfire (SQL Server storage) |
+| PDF | QuestPDF |
+| Frontend | Angular + Angular Material, English UI |
+| Tests | xUnit, Testcontainers (SQL Server), Angular unit tests, a few Playwright E2E |
+| CI/CD | GitHub Actions; deploy to VPS (app) + Azure SQL free tier (database) |
+
+## Architecture
+
+Clean Architecture layers, with the Application layer organized by feature.
+
+```
+src/
+  QuickKsef.Domain/          entities, value objects, business rules (no dependencies)
+  QuickKsef.Application/     use cases grouped by feature, interfaces for external services
+    Invoices/
+    Contractors/
+  QuickKsef.Infrastructure/  EF Core, KSeF / NBP / Biała lista clients, PDF, Hangfire
+  QuickKsef.Api/             controllers, auth, ProblemDetails
+tests/
+  QuickKsef.Domain.Tests/
+  QuickKsef.Application.Tests/
+  QuickKsef.Api.IntegrationTests/
+web/                         Angular app
+```
+
+## Domain rules
+
+- Invoice lifecycle: `Draft → Issued → SentToKsef → Accepted / Rejected`. Issued invoices are immutable; mistakes are fixed with a correction invoice.
+- Numbering is sequential without gaps (`FV/2026/11/001`) and safe under concurrent issuing.
+- Money uses `decimal` and a `Money` value object; VAT rounding is applied consistently.
+- VAT rates: 23, 8, 5, 0, zw (exempt), np (outside Polish VAT).
+- Issue date, sale date and payment due date are separate.
+- Foreign-currency VAT is converted with the NBP rate from the last business day before the sale date.
+- One company per user account.
+
+## Phases
+
+### Week 1: foundation
+- [x] Solution structure, shared build settings, CI
+- [x] Docker Compose with SQL Server
+- [ ] EF Core + first migration
+- [ ] Registration and login (Identity + JWT)
+- [ ] Company profile (NIP, address, bank account)
+- [ ] Contractors, auto-filled from the Biała lista VAT API by NIP
+
+### Week 2: invoices (backend)
+- [ ] Create, edit draft, issue, list with filters and paging
+- [ ] Numbering, totals, validation
+- [ ] PDF generation
+- [ ] Unit and integration tests (Testcontainers)
+
+### Week 3: Angular frontend
+- [ ] Login, company profile, contractors
+- [ ] Invoice form with dynamic line items and live totals
+- [ ] Invoice list, PDF download
+- [ ] Milestone: works end-to-end, added to CV as "in progress"
+
+### Week 4: KSeF integration
+- [ ] Check the current official KSeF 2.0 documentation first
+- [ ] Generate FA(3) XML, validate against the official XSD
+- [ ] Own thin KSeF client: authentication (XAdES), session, encrypted send
+- [ ] Hangfire job checks status; store KSeF number and UPO
+- [ ] `IKsefClient` with a fake implementation for local work and tests
+
+### Week 5: finishing
+- [ ] Foreign-currency invoices (NBP rates)
+- [ ] Dashboard: revenue per month, unpaid and overdue invoices
+- [ ] Correction invoices (if time allows)
+- [ ] Deployment, README with screenshots and architecture diagram
+
+## Out of scope
+
+Receiving purchase invoices from KSeF, multiple companies per account, JPK reports, payments.

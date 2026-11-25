@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/QuickKsef.Api/QuickKsef.Api.csproj" />
+    <Project Path="src/QuickKsef.Application/QuickKsef.Application.csproj" />
+    <Project Path="src/QuickKsef.Domain/QuickKsef.Domain.csproj" />
+    <Project Path="src/QuickKsef.Infrastructure/QuickKsef.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/QuickKsef.Api.IntegrationTests/QuickKsef.Api.IntegrationTests.csproj" />
+    <Project Path="tests/QuickKsef.Application.Tests/QuickKsef.Application.Tests.csproj" />
+    <Project Path="tests/QuickKsef.Domain.Tests/QuickKsef.Domain.Tests.csproj" />
+  </Folder>
+</Solution>
