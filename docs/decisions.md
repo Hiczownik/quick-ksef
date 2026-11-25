@@ -31,3 +31,27 @@ The app needs only a handful of KSeF endpoints. Writing a thin client keeps the 
 ## Pinned Microsoft.OpenApi
 
 The `Microsoft.AspNetCore.OpenApi` template package pulled in `Microsoft.OpenApi` 2.0.0, which has a known high-severity vulnerability (GHSA-v5pm-xwqc-g5wc). The API project references a patched version directly.
+
+## Connection string in user-secrets
+
+The local connection string (with the SQL Server password) is stored with `dotnet user-secrets`, outside the repository. In production it comes from an environment variable. The app fails at startup with a clear message if it is missing.
+
+## Identity user lives in Infrastructure
+
+`ApplicationUser` extends ASP.NET Core Identity's `IdentityUser<Guid>`, so it belongs to Infrastructure. The Domain layer will only reference a user by id and stays free of framework dependencies. Keys are `Guid`s, so ids can be created in code before saving and can't be guessed by counting.
+
+## Migrations are applied explicitly
+
+Migrations are not run automatically at app startup: with several app instances, they could run at the same time, and a failed migration would stop the app from starting. Locally they're applied with `dotnet ef database update`; for deployment a migration bundle will run as a separate step. Integration tests apply them to their own database.
+
+## Integration tests use a real SQL Server (Testcontainers)
+
+Tests start a throwaway SQL Server container instead of using an in-memory database, so they catch real SQL behavior (constraints, transactions, translation of LINQ to SQL). A schema test fails if the model changed without a new migration.
+
+## Pinned System.Security.Cryptography.Pkcs
+
+`Microsoft.Data.SqlClient` (via EF Core SQL Server) pulled in `System.Security.Cryptography.Pkcs` 9.0.4, which has known vulnerabilities (GHSA-846f-f764-76mx, GHSA-2fmv-rv2c-59x7). Infrastructure references a patched version directly.
+
+## Retry on transient database errors
+
+`EnableRetryOnFailure` retries short-lived connection errors. It matters for the planned Azure SQL serverless database, which pauses when idle and takes a moment to wake up.
