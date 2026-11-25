@@ -1,4 +1,4 @@
-using QuickKsef.Application.Common;
+using QuickKsef.Domain.Common;
 
 namespace QuickKsef.Application.Auth;
 

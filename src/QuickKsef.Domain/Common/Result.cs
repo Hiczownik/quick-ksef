@@ -1,4 +1,4 @@
-namespace QuickKsef.Application.Common;
+namespace QuickKsef.Domain.Common;
 
 public enum ErrorType
 {

@@ -1,5 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
-using QuickKsef.Application.Common;
+using QuickKsef.Domain.Common;
 
 namespace QuickKsef.Api.Common;
 

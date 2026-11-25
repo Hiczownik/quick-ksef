@@ -1,3 +1,5 @@
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -35,6 +37,23 @@ public sealed class QuickKsefApiFactory : WebApplicationFactory<Program>, IAsync
         BaseAddress = new Uri("https://localhost"),
         HandleCookies = false,
     });
+
+    /// <summary>Registers a fresh user and returns a client that sends their access token.</summary>
+    public async Task<HttpClient> CreateAuthenticatedClientAsync()
+    {
+        var client = CreateApiClient();
+        var credentials = new { email = $"user-{Guid.NewGuid():N}@example.com", password = "Correct-horse-1" };
+
+        (await client.PostAsJsonAsync("/api/auth/register", credentials)).EnsureSuccessStatusCode();
+        var login = await client.PostAsJsonAsync("/api/auth/login", credentials);
+        login.EnsureSuccessStatusCode();
+        var token = (await login.Content.ReadFromJsonAsync<LoginResponse>())!.AccessToken;
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return client;
+    }
+
+    private sealed record LoginResponse(string AccessToken);
 
     public async Task InitializeAsync()
     {

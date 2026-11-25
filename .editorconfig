@@ -27,3 +27,5 @@ generated_code = true
 # Test names like Issue_invoice_fails_when_draft_is_empty read better with underscores.
 [tests/**.cs]
 dotnet_diagnostic.CA1707.severity = none
+# Inline expected-value arrays keep assertions readable; performance doesn't matter in tests.
+dotnet_diagnostic.CA1861.severity = none
