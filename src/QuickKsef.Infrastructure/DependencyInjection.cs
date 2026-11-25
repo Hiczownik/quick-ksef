@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using QuickKsef.Application.Auth;
+using QuickKsef.Application.Common;
 using QuickKsef.Infrastructure.Identity;
 using QuickKsef.Infrastructure.Persistence;
 
@@ -20,6 +21,7 @@ public static class DependencyInjection
             options.UseSqlServer(connectionString, sql =>
                 // Retries transient errors, e.g. while a serverless Azure SQL database wakes up.
                 sql.EnableRetryOnFailure()));
+        services.AddScoped<IApplicationDbContext>(sp => sp.GetRequiredService<QuickKsefDbContext>());
 
         services.AddHealthChecks()
             .AddDbContextCheck<QuickKsefDbContext>("database");

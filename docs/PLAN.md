@@ -51,7 +51,7 @@ web/                         Angular app
 - [x] Docker Compose with SQL Server
 - [x] EF Core + first migration (Identity schema), Testcontainers integration tests
 - [x] Registration and login (Identity + JWT access token, rotating refresh token in HttpOnly cookie)
-- [ ] Company profile (NIP, address, bank account)
+- [x] Company profile (NIP, address, bank account) with validated value objects
 - [ ] Contractors, auto-filled from the Biała lista VAT API by NIP
 
 ### Week 2: invoices (backend)

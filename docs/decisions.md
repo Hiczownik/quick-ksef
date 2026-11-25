@@ -80,3 +80,25 @@ A fallback policy requires an authenticated user on every endpoint. Public endpo
 - Account lockout for 15 minutes after 5 failed attempts.
 - Rate limit of 10 requests per minute per IP on register, login and refresh. Behind a reverse proxy, forwarded headers must be configured so the real client IP is used (deployment task).
 - Passwords: at least 10 characters, no special characters required (length matters more than complexity rules).
+
+## Value objects for Polish formats
+
+`Nip`, `BankAccountNumber` and `Address` can only be created through `Create()`, which validates them (NIP checksum, IBAN mod-97 check, postal code `00-000`) and normalizes the input (`526-025-02-74` → `5260250274`). An invalid NIP can't exist anywhere in the domain, so no other code has to check it again. EF Core stores them as plain columns via value converters and a complex type.
+
+Validation collects all field errors at once (`ValidationErrors`) so the form can show every problem in one response, keyed by field name.
+
+## Result type lives in Domain
+
+`Result` and `Error` moved from Application to Domain, because domain objects (value objects, `CompanyDetails`) return them too. Domain still has no dependencies.
+
+## Application uses an IApplicationDbContext instead of repositories
+
+Use cases depend on `IApplicationDbContext`, which exposes `DbSet<T>`s, and Infrastructure's DbContext implements it. EF Core already is a repository and unit of work; wrapping it in custom repositories would add code without adding value, and would hide useful features like `AsNoTracking` and projections. The cost: Application references the EF Core package (but not SQL Server). Integration tests against a real database cover the queries.
+
+## Handlers without MediatR
+
+Each use case is a small `...Handler` class in its feature folder (`Companies/SaveMyCompany.cs`). All handlers are registered automatically by naming convention, and controllers get them through `[FromServices]`.
+
+## One company per user
+
+A unique index on `Companies.OwnerId` enforces it in the database, not only in code. The company is read and written through `/api/company` for the current user only, so one user can never address another user's company. Changing the NIP after invoices exist will be blocked once invoices are added.

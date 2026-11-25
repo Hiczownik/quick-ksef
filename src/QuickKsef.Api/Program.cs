@@ -1,10 +1,16 @@
 using QuickKsef.Api.Auth;
+using QuickKsef.Application;
+using QuickKsef.Application.Common;
 using QuickKsef.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddApiAuthentication(builder.Configuration);
+
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ICurrentUser, HttpContextCurrentUser>();
 
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();

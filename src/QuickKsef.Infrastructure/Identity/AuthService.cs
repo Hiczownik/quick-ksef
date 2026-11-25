@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using QuickKsef.Application.Auth;
-using QuickKsef.Application.Common;
+using QuickKsef.Domain.Common;
 using QuickKsef.Infrastructure.Persistence;
 
 namespace QuickKsef.Infrastructure.Identity;
