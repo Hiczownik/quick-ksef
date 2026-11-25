@@ -57,8 +57,8 @@ web/                         Angular app
 ### Week 2: invoices (backend)
 - [x] Create, edit draft, issue, list with filters and paging
 - [x] Numbering, totals, validation
-- [ ] PDF generation
-- [ ] Unit and integration tests (Testcontainers)
+- [x] PDF generation (QuestPDF)
+- [x] Unit and integration tests (Testcontainers)
 
 ### Week 3: Angular frontend
 - [ ] Login, company profile, contractors

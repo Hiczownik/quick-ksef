@@ -167,3 +167,17 @@ The plan mentioned a `Money` value object. Every amount on an invoice is in the 
 ## Lines are an owned collection
 
 Invoice lines are an EF Core owned collection in their own table, always loaded and saved with the invoice (the aggregate). They have a database-generated key, because a saved draft replaces all of its lines. Totals are stored on the invoice so lists and the dashboard can sum them in SQL. Lists are ordered by `CreatedAt`, not by `Id`: SQL Server sorts `uniqueidentifier` in its own byte order, so version 7 GUIDs aren't chronological there.
+
+## PDF with QuestPDF
+
+Invoices are rendered with QuestPDF: layout in C# code (rows, columns, tables), no HTML-to-PDF browser engine to install on the server. The Community license is free for individuals and companies under $1M annual revenue; it's set in code at startup, as the library requires.
+
+- **Polish labels on the document**, although the app's UI is in English: the PDF goes to Polish businesses and their accountants. Amounts use Polish formatting (`1 845,00`).
+- It contains the data the VAT act requires (art. 106e): number, issue and sale dates, both parties with NIP, lines with unit, quantity, net price, rate and net value, totals per rate, the amount due and the exemption basis for `zw` lines. "Amount in words" is customary but not required, so it's left out.
+- **A draft can be downloaded too**, marked "PROJEKT – NIE JEST FAKTURĄ" (draft, not an invoice), so the user can check it before issuing.
+- The PDF is generated on request, not stored. An issued invoice never changes, so the same PDF comes out every time. Storing files can be added if generation becomes slow.
+- Tests generate real PDFs and read the text back with PdfPig, so they check the content (numbers, Polish letters, account number) rather than "some bytes came out".
+
+## Errors are `application/problem+json`
+
+A `[Produces("application/json")]` on the base controller forced every error response to `application/json`. It was removed, so errors now use RFC 9457's `application/problem+json`, and file responses like the PDF aren't affected by it.
