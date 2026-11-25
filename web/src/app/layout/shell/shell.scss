@@ -1,0 +1,45 @@
+.toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  gap: 8px;
+  background: var(--mat-sys-surface-container);
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+}
+
+.brand {
+  color: var(--mat-sys-primary);
+  font: var(--mat-sys-title-large);
+  text-decoration: none;
+  margin-right: 16px;
+}
+
+.nav {
+  display: flex;
+  gap: 4px;
+}
+
+.active {
+  background: var(--mat-sys-secondary-container);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.user {
+  font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.content {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 24px 16px;
+}
+
+@media (max-width: 600px) {
+  .user {
+    display: none;
+  }
+}

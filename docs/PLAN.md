@@ -61,7 +61,8 @@ web/                         Angular app
 - [x] Unit and integration tests (Testcontainers)
 
 ### Week 3: Angular frontend
-- [ ] Login, company profile, contractors
+- [x] Login and registration, app layout
+- [ ] Company profile, contractors
 - [ ] Invoice form with dynamic line items and live totals
 - [ ] Invoice list, PDF download
 - [ ] Milestone: works end-to-end, added to CV as "in progress"

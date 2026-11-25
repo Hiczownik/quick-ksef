@@ -1,0 +1,24 @@
+<mat-toolbar class="toolbar">
+  <a class="brand" routerLink="/">QuickKsef</a>
+
+  <nav class="nav">
+    <a
+      mat-button
+      routerLink="/"
+      routerLinkActive="active"
+      [routerLinkActiveOptions]="{ exact: true }"
+      >Home</a
+    >
+  </nav>
+
+  <span class="spacer"></span>
+
+  <span class="user">{{ user()?.email }}</span>
+  <button mat-icon-button type="button" (click)="logout()" aria-label="Log out" title="Log out">
+    <mat-icon>logout</mat-icon>
+  </button>
+</mat-toolbar>
+
+<main class="content">
+  <router-outlet />
+</main>
