@@ -1,13 +1,12 @@
 using System.Net;
-using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace QuickKsef.Api.IntegrationTests;
 
-public class HealthCheckTests(WebApplicationFactory<Program> factory)
-    : IClassFixture<WebApplicationFactory<Program>>
+[Collection(ApiTestGroup.Name)]
+public class HealthCheckTests(QuickKsefApiFactory factory)
 {
     [Fact]
-    public async Task Health_endpoint_returns_200()
+    public async Task Health_endpoint_returns_200_when_database_is_reachable()
     {
         var client = factory.CreateClient();
 

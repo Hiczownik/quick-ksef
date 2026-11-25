@@ -13,6 +13,13 @@ Requirements: .NET 10 SDK, Docker.
 ```bash
 cp .env.example .env          # then set your own SQL Server password
 docker compose up -d          # starts SQL Server
+
+# Store the connection string outside the repo (use the password from .env)
+dotnet user-secrets set "ConnectionStrings:Database"   "Server=localhost,1433;Database=QuickKsef;User Id=sa;Password=<your password>;Encrypt=True;TrustServerCertificate=True"   --project src/QuickKsef.Api
+
+dotnet tool restore           # installs dotnet-ef
+dotnet ef database update --project src/QuickKsef.Infrastructure --startup-project src/QuickKsef.Api
+
 dotnet run --project src/QuickKsef.Api
 ```
 
@@ -23,3 +30,5 @@ Health check: `GET http://localhost:5193/health`
 ```bash
 dotnet test
 ```
+
+Integration tests start their own SQL Server in Docker (Testcontainers), so Docker must be running.

@@ -49,7 +49,7 @@ web/                         Angular app
 ### Week 1: foundation
 - [x] Solution structure, shared build settings, CI
 - [x] Docker Compose with SQL Server
-- [ ] EF Core + first migration
+- [x] EF Core + first migration (Identity schema), Testcontainers integration tests
 - [ ] Registration and login (Identity + JWT)
 - [ ] Company profile (NIP, address, bank account)
 - [ ] Contractors, auto-filled from the Biała lista VAT API by NIP
