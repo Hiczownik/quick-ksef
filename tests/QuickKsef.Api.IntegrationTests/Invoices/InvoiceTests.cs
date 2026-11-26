@@ -307,6 +307,36 @@ public class InvoiceTests(QuickKsefApiFactory factory)
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType!.MediaType);
     }
 
+    [Fact]
+    public async Task Issued_invoice_can_be_downloaded_as_fa3_xml()
+    {
+        var (client, contractorId) = await CreateSellerAsync();
+        var draft = await CreateDraftAsync(client, Draft(contractorId));
+        await client.PostAsync($"/api/invoices/{draft.Id}/issue", null);
+
+        var response = await client.GetAsync($"/api/invoices/{draft.Id}/xml");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("application/xml", response.Content.Headers.ContentType!.MediaType);
+        Assert.Equal($"{ExpectedNumber(1).Replace('/', '_')}.xml", response.Content.Headers.ContentDisposition!.FileName);
+        var xml = System.Xml.Linq.XDocument.Parse(await response.Content.ReadAsStringAsync());
+        System.Xml.Linq.XNamespace ns = "http://crd.gov.pl/wzor/2025/06/25/13775/";
+        Assert.Equal(ExpectedNumber(1), xml.Root!.Element(ns + "Fa")!.Element(ns + "P_2")!.Value);
+        Assert.Equal("1897.50", xml.Root.Element(ns + "Fa")!.Element(ns + "P_15")!.Value);
+    }
+
+    [Fact]
+    public async Task Draft_has_no_fa3_xml()
+    {
+        var (client, contractorId) = await CreateSellerAsync();
+        var draft = await CreateDraftAsync(client, Draft(contractorId));
+
+        var response = await client.GetAsync($"/api/invoices/{draft.Id}/xml");
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("Invoice.NotIssued", (await response.Content.ReadFromJsonAsync<ProblemDto>())!.Code);
+    }
+
     private sealed record IdDto(Guid Id);
 
     private sealed record PartyDto(string Name, string Nip);

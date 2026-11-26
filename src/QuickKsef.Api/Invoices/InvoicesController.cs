@@ -49,6 +49,20 @@ public sealed class InvoicesController : ApiControllerBase
             : ToProblem(result.Error!);
     }
 
+    /// <summary>The issued invoice as FA(3) XML: the structured format KSeF accepts, validated against the official schema.</summary>
+    [HttpGet("{id:guid}/xml")]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK, "application/xml")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Xml(Guid id, [FromServices] GetInvoiceXmlHandler handler, CancellationToken cancellationToken)
+    {
+        var result = await handler.HandleAsync(id, cancellationToken);
+
+        return result.IsSuccess
+            ? File(result.Value.Content, "application/xml", result.Value.FileName)
+            : ToProblem(result.Error!);
+    }
+
     /// <summary>Creates a draft. Seller data is copied from the company profile, buyer data from the contractor.</summary>
     [HttpPost]
     [ProducesResponseType<InvoiceDto>(StatusCodes.Status201Created)]

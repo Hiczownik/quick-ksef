@@ -128,7 +128,7 @@ describe('InvoiceDetail', () => {
     await render(ISSUED);
 
     expect(textOf(fixture, 'h1')).toBe('Invoice FV/2026/11/001');
-    expect(buttonTexts(fixture)).toEqual(['Download PDF']);
+    expect(buttonTexts(fixture)).toEqual(['Download PDF', 'XML (KSeF)']);
   });
 
   it('issues the draft after confirmation and shows its number', async () => {

@@ -140,6 +140,13 @@ export class InvoiceDetail implements OnInit {
     });
   }
 
+  protected async downloadXml(): Promise<void> {
+    await this.run(async () => {
+      const file = await this.invoices.downloadXml(this.id());
+      saveFile(file.content, file.fileName);
+    });
+  }
+
   private async run(action: () => Promise<void>): Promise<void> {
     this.busy.set(true);
     this.error.set(null);
