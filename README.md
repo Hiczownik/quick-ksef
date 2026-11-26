@@ -8,7 +8,9 @@ Built with ASP.NET Core, SQL Server and Angular.
 
 ## Running locally
 
-Requirements: .NET 10 SDK, Docker.
+Requirements: .NET 10 SDK, Docker, Node.js 24.
+
+### API
 
 ```bash
 cp .env.example .env          # then set your own SQL Server password
@@ -23,15 +25,24 @@ dotnet user-secrets set "Jwt:SigningKey" "<random string>" --project src/QuickKs
 dotnet tool restore           # installs dotnet-ef
 dotnet ef database update --project src/QuickKsef.Infrastructure --startup-project src/QuickKsef.Api
 
-dotnet run --project src/QuickKsef.Api
+dotnet run --project src/QuickKsef.Api --launch-profile https
 ```
 
-Health check: `GET http://localhost:5193/health`
+Health check: `GET https://localhost:7139/health`
+
+### Web app
+
+```bash
+cd web
+npm install
+npm start                     # http://localhost:4200
+```
+
+The dev server forwards `/api` to the API at `https://localhost:7139` (`web/proxy.conf.json`), so the browser sees one origin: no CORS setup, and the `SameSite=Strict` refresh cookie works.
 
 ## Tests
 
 ```bash
-dotnet test
+dotnet test                   # backend; integration tests start SQL Server in Docker (Testcontainers)
+cd web && npm test            # frontend unit tests (Vitest)
 ```
-
-Integration tests start their own SQL Server in Docker (Testcontainers), so Docker must be running.

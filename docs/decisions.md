@@ -181,3 +181,26 @@ Invoices are rendered with QuestPDF: layout in C# code (rows, columns, tables), 
 ## Errors are `application/problem+json`
 
 A `[Produces("application/json")]` on the base controller forced every error response to `application/json`. It was removed, so errors now use RFC 9457's `application/problem+json`, and file responses like the PDF aren't affected by it.
+
+## Angular: current defaults, no extra state library
+
+Angular 22 with standalone components, signals for state, the new control flow (`@if`, `@for`), `OnPush` change detection and lazy-loaded routes. No NgRx: the shared state is one session (a signal in `AuthService`); page state stays in each page. Reactive Forms for the forms, because field errors from the API have to be put on specific controls, including controls inside lists (invoice lines). Strict TypeScript and strict templates are on.
+
+Services use `async`/`await` (`firstValueFrom`) instead of RxJS pipelines where a request is a single call; RxJS is still used where Angular requires it (the HTTP interceptor).
+
+## Session in the browser
+
+- **Access token only in memory** (a signal), never in `localStorage`/`sessionStorage`, where any injected script could read it. A browser test checks that storage stays empty.
+- **Page reload:** at startup the app calls `/api/auth/refresh` once. The HttpOnly refresh cookie restores the session, and the route guards run after that, so a logged-in user isn't sent to the login page.
+- **Expired access token:** the interceptor catches a 401, refreshes once, and repeats the request. If the refresh fails, the user goes to the login page. The repeated request isn't retried again, so a 401 can't loop.
+- **One refresh at a time:** parallel requests that all get a 401 share one refresh call. The server rotates refresh tokens and treats reuse of an old one as theft (it ends all sessions), so two parallel refreshes would log the user out.
+- The token is only sent to our own API (`/api/...`), never to other hosts.
+- **`returnUrl` after login** accepts only local paths, so a link like `/login?returnUrl=https://evil.example` can't redirect the user to another site after logging in (open redirect).
+
+## Same origin in development and production
+
+The Angular dev server forwards `/api` to the API (`proxy.conf.json`). In production the API and the app will be served from one domain too. One origin means no CORS configuration and the `SameSite=Strict` cookie is sent normally.
+
+## API errors in forms
+
+`toProblemDetails` reads any HTTP error into one shape, checking the body field by field: errors can also come from a proxy or the network, not only from our API. `applyServerErrors` puts the API's field messages on the matching form controls (`lines[0].name` → `lines.0.name`, `Email` → `email`); messages that match no control are shown above the form. Responses without a body get a readable message (offline, 429 from the rate limiter, 503).
