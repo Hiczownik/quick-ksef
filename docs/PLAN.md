@@ -63,9 +63,10 @@ web/                         Angular app
 ### Week 3: Angular frontend
 - [x] Login and registration, app layout
 - [x] Company profile, contractors with VAT register lookup
-- [ ] Invoice form with dynamic line items and live totals
-- [ ] Invoice list, PDF download
-- [ ] Milestone: works end-to-end, added to CV as "in progress"
+- [x] Invoice form with dynamic line items and live totals
+- [x] Invoice list and detail, issuing, PDF download
+- [x] Milestone: works end-to-end
+- [ ] Add to CV as "in progress"
 
 ### Week 4: KSeF integration
 - [ ] Check the current official KSeF 2.0 documentation first

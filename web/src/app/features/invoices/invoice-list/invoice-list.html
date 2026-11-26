@@ -1,0 +1,112 @@
+<div class="header">
+  <h1>Invoices</h1>
+  <a mat-flat-button routerLink="new">
+    <mat-icon>add</mat-icon>
+    New invoice
+  </a>
+</div>
+
+<div class="filters">
+  <mat-button-toggle-group
+    [formControl]="status"
+    aria-label="Show invoices"
+    hideSingleSelectionIndicator
+  >
+    <mat-button-toggle [value]="ALL_STATUSES">All</mat-button-toggle>
+    <mat-button-toggle [value]="InvoiceStatus.Draft">Drafts</mat-button-toggle>
+    <mat-button-toggle [value]="InvoiceStatus.Issued">Issued</mat-button-toggle>
+  </mat-button-toggle-group>
+
+  <mat-form-field class="search" subscriptSizing="dynamic">
+    <mat-label>Search by number or buyer</mat-label>
+    <mat-icon matPrefix>search</mat-icon>
+    <input matInput type="search" [formControl]="search" />
+  </mat-form-field>
+</div>
+
+@if (error(); as message) {
+  <p class="form-error" role="alert">{{ message }}</p>
+}
+
+<div class="table-container">
+  @if (loading()) {
+    <mat-progress-bar mode="indeterminate" />
+  }
+
+  @if (page(); as result) {
+    <table mat-table [dataSource]="result.items">
+      <ng-container matColumnDef="number">
+        <th mat-header-cell *matHeaderCellDef>Number</th>
+        <td mat-cell *matCellDef="let invoice">
+          <a class="number" [routerLink]="invoice.id">
+            @if (invoice.number) {
+              {{ invoice.number }}
+            } @else {
+              <app-invoice-status [status]="invoice.status" />
+            }
+          </a>
+        </td>
+      </ng-container>
+
+      <ng-container matColumnDef="buyer">
+        <th mat-header-cell *matHeaderCellDef>Buyer</th>
+        <td mat-cell *matCellDef="let invoice">{{ invoice.buyerName }}</td>
+      </ng-container>
+
+      <ng-container matColumnDef="issueDate">
+        <th mat-header-cell *matHeaderCellDef class="optional">Issued</th>
+        <td mat-cell *matCellDef="let invoice" class="optional">{{ invoice.issueDate ?? '—' }}</td>
+      </ng-container>
+
+      <ng-container matColumnDef="dueDate">
+        <th mat-header-cell *matHeaderCellDef class="optional">Due</th>
+        <td mat-cell *matCellDef="let invoice" class="optional">{{ invoice.dueDate }}</td>
+      </ng-container>
+
+      <ng-container matColumnDef="gross">
+        <th mat-header-cell *matHeaderCellDef class="amount">Gross</th>
+        <td mat-cell *matCellDef="let invoice" class="amount">
+          {{ formatAmount(invoice.grossTotal) }} {{ invoice.currency }}
+        </td>
+      </ng-container>
+
+      <ng-container matColumnDef="actions">
+        <th mat-header-cell *matHeaderCellDef><span class="visually-hidden">Actions</span></th>
+        <td mat-cell *matCellDef="let invoice" class="actions">
+          <button
+            mat-icon-button
+            type="button"
+            (click)="downloadPdf(invoice)"
+            [disabled]="downloading() === invoice.id"
+            aria-label="Download PDF"
+            matTooltip="Download PDF"
+          >
+            <mat-icon>picture_as_pdf</mat-icon>
+          </button>
+        </td>
+      </ng-container>
+
+      <tr mat-header-row *matHeaderRowDef="columns"></tr>
+      <tr mat-row *matRowDef="let row; columns: columns"></tr>
+
+      <tr class="mat-row" *matNoDataRow>
+        <td class="mat-cell empty" [attr.colspan]="columns.length">
+          @if (search.value || status.value !== ALL_STATUSES) {
+            No invoices match these filters.
+          } @else {
+            No invoices yet. <a routerLink="new">Create the first one.</a>
+          }
+        </td>
+      </tr>
+    </table>
+
+    <mat-paginator
+      [length]="result.totalCount"
+      [pageIndex]="result.page - 1"
+      [pageSize]="pageSize"
+      [hidePageSize]="true"
+      (page)="changePage($event)"
+      aria-label="Invoice pages"
+    />
+  }
+</div>

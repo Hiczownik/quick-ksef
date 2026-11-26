@@ -1,0 +1,190 @@
+<h1>{{ id() ? 'Edit draft' : 'New invoice' }}</h1>
+
+@if (loading()) {
+  <mat-progress-bar mode="indeterminate" />
+} @else if (blocker(); as stop) {
+  <p class="notice" role="status">
+    {{ stop.message }}
+    <a [routerLink]="stop.link">{{ stop.linkText }}</a>
+  </p>
+} @else {
+  <form [formGroup]="form" (ngSubmit)="save()" novalidate>
+    @for (error of errors(); track error) {
+      <p class="form-error" role="alert">{{ error }}</p>
+    }
+
+    <mat-card appearance="outlined">
+      <mat-card-content class="header-fields">
+        <mat-form-field class="buyer">
+          <mat-label>Buyer</mat-label>
+          <mat-select formControlName="contractorId" class="buyer-select">
+            @for (contractor of contractors(); track contractor.id) {
+              <mat-option [value]="contractor.id">
+                {{ contractor.name }} · NIP {{ contractor.nip }}
+              </mat-option>
+            }
+          </mat-select>
+          @if (!contractors().length) {
+            <mat-hint>
+              No contractors yet. <a routerLink="/contractors/new">Add one</a> first.
+            </mat-hint>
+          }
+          <mat-error>{{ errorMessage(form.controls.contractorId) }}</mat-error>
+        </mat-form-field>
+
+        <mat-form-field>
+          <mat-label>Sale date</mat-label>
+          <input matInput type="date" formControlName="saleDate" />
+          <mat-hint>Delivery or service date.</mat-hint>
+          <mat-error>{{ errorMessage(form.controls.saleDate) }}</mat-error>
+        </mat-form-field>
+
+        <mat-form-field>
+          <mat-label>Payment due</mat-label>
+          <input matInput type="date" formControlName="dueDate" />
+          <mat-error>{{ errorMessage(form.controls.dueDate) }}</mat-error>
+        </mat-form-field>
+
+        <div class="payment">
+          <span class="payment-label" id="payment-label">Payment</span>
+          <mat-button-toggle-group
+            formControlName="paymentMethod"
+            aria-labelledby="payment-label"
+            hideSingleSelectionIndicator
+          >
+            <mat-button-toggle [value]="PaymentMethod.Transfer" [disabled]="!canPayByTransfer()">
+              Bank transfer
+            </mat-button-toggle>
+            <mat-button-toggle [value]="PaymentMethod.Cash">Cash</mat-button-toggle>
+          </mat-button-toggle-group>
+          @if (!canPayByTransfer()) {
+            <span class="hint">
+              Add a bank account in your <a routerLink="/company">company profile</a> to get paid by
+              transfer.
+            </span>
+          }
+        </div>
+      </mat-card-content>
+    </mat-card>
+
+    <h2>Items</h2>
+    <div class="lines" formArrayName="lines">
+      @for (line of lines.controls; track line; let i = $index) {
+        <div class="line" [formGroupName]="i">
+          <span class="position">{{ i + 1 }}.</span>
+
+          <mat-form-field class="name">
+            <mat-label>Product or service</mat-label>
+            <input matInput formControlName="name" />
+            <mat-error>{{ errorMessage(line.controls.name) }}</mat-error>
+          </mat-form-field>
+
+          <mat-form-field class="quantity">
+            <mat-label>Quantity</mat-label>
+            <input matInput formControlName="quantity" inputmode="decimal" />
+            <mat-error>{{ errorMessage(line.controls.quantity) }}</mat-error>
+          </mat-form-field>
+
+          <mat-form-field class="unit">
+            <mat-label>Unit</mat-label>
+            <input matInput formControlName="unit" />
+            <mat-error>{{ errorMessage(line.controls.unit) }}</mat-error>
+          </mat-form-field>
+
+          <mat-form-field class="price">
+            <mat-label>Net price</mat-label>
+            <input matInput formControlName="unitNetPrice" inputmode="decimal" />
+            <mat-error>{{ errorMessage(line.controls.unitNetPrice) }}</mat-error>
+          </mat-form-field>
+
+          <mat-form-field class="vat">
+            <mat-label>VAT</mat-label>
+            <mat-select formControlName="vatRate" class="vat-select">
+              @for (rate of vatRates; track rate.code) {
+                <mat-option [value]="rate.code">{{ rate.label }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+
+          <output class="net" [attr.aria-label]="'Net value of item ' + (i + 1)">
+            {{ lineNetText(i) }}
+          </output>
+
+          <button
+            mat-icon-button
+            type="button"
+            class="remove"
+            (click)="removeLine(i)"
+            [disabled]="lines.length === 1"
+            [attr.aria-label]="'Remove item ' + (i + 1)"
+            matTooltip="Remove item"
+          >
+            <mat-icon>delete</mat-icon>
+          </button>
+        </div>
+      }
+    </div>
+
+    <button
+      mat-stroked-button
+      type="button"
+      (click)="addLine()"
+      [disabled]="lines.length >= maxLines"
+    >
+      <mat-icon>add</mat-icon>
+      Add item
+    </button>
+
+    @if (hasExemptLine()) {
+      <mat-form-field class="exemption">
+        <mat-label>Legal basis of the VAT exemption</mat-label>
+        <input
+          matInput
+          formControlName="vatExemptionBasis"
+          placeholder="art. 113 ust. 1 ustawy o VAT"
+        />
+        <mat-hint>Required on an invoice with "zw" items. Printed on the invoice.</mat-hint>
+        <mat-error>{{ errorMessage(form.controls.vatExemptionBasis) }}</mat-error>
+      </mat-form-field>
+    }
+
+    <section class="totals" aria-label="Totals" aria-live="polite">
+      <table>
+        <thead>
+          <tr>
+            <th>VAT rate</th>
+            <th>Net</th>
+            <th>VAT</th>
+            <th>Gross</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (total of totals().byRate; track total.rate.code) {
+            <tr>
+              <td>{{ total.rate.label }}</td>
+              <td>{{ formatGrosze(total.net) }}</td>
+              <td>{{ formatGrosze(total.vat) }}</td>
+              <td>{{ formatGrosze(total.gross) }}</td>
+            </tr>
+          }
+        </tbody>
+        <tfoot>
+          <tr>
+            <th>Total</th>
+            <td>{{ formatGrosze(totals().net) }}</td>
+            <td>{{ formatGrosze(totals().vat) }}</td>
+            <td>{{ formatGrosze(totals().gross) }}</td>
+          </tr>
+        </tfoot>
+      </table>
+      <p class="to-pay">
+        To pay: <strong>{{ formatGrosze(totals().gross) }} PLN</strong>
+      </p>
+    </section>
+
+    <div class="actions">
+      <a mat-button [routerLink]="id() ? ['/invoices', id()] : '/invoices'">Cancel</a>
+      <button mat-flat-button type="submit" [disabled]="saving()">Save draft</button>
+    </div>
+  </form>
+}

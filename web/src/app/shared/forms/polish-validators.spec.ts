@@ -3,6 +3,7 @@ import { errorMessage } from './error-message';
 import {
   bankAccountValidator,
   digitsOnly,
+  formatBankAccount,
   isValidBankAccount,
   isValidNip,
   nipValidator,
@@ -75,4 +76,12 @@ describe('validators on form controls', () => {
       expect(errorMessage(control)).toContain(message);
     },
   );
+});
+
+describe('formatBankAccount', () => {
+  it('groups the digits like a printed account number', () => {
+    expect(formatBankAccount('61109010140000071219812874')).toBe(
+      '61 1090 1014 0000 0712 1981 2874',
+    );
+  });
 });

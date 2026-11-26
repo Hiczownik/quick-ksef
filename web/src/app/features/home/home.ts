@@ -20,7 +20,7 @@ import { AuthService } from '../../core/auth/auth.service';
             Add a <a routerLink="/contractors/new">contractor</a>: type their NIP and the rest is
             filled in from the VAT register.
           </li>
-          <li>Create an invoice, check the PDF and issue it.</li>
+          <li>Create an <a routerLink="/invoices/new">invoice</a>, check the PDF and issue it.</li>
         </ol>
       </mat-card-content>
     </mat-card>
