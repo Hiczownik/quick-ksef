@@ -33,6 +33,11 @@ public sealed record Nip
             return Invalid("NIP must have 10 digits.");
         }
 
+        if (!HasValidTaxOfficePrefix(normalized))
+        {
+            return Invalid("NIP is not valid (it can't start with 0 or have 00 in the 2nd and 3rd digit).");
+        }
+
         if (!HasValidChecksum(normalized))
         {
             return Invalid("NIP is not valid (wrong checksum).");
@@ -40,6 +45,14 @@ public sealed record Nip
 
         return new Nip(normalized);
     }
+
+    /// <summary>
+    /// The first three digits are the code of the tax office that assigned the NIP: never starting with 0,
+    /// never "x00". The official FA(3) schema enforces it ([1-9]((\d[1-9])|([1-9]\d))\d{7}), so a NIP with
+    /// only a correct checksum would pass here and be rejected by KSeF.
+    /// </summary>
+    private static bool HasValidTaxOfficePrefix(string digits) =>
+        digits[0] != '0' && !(digits[1] == '0' && digits[2] == '0');
 
     public override string ToString() => Value;
 

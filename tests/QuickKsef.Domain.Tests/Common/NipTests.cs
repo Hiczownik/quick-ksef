@@ -31,6 +31,17 @@ public class NipTests
     }
 
     [Theory]
+    [InlineData("0702909538")] // valid checksum, but starts with 0: found by KSeF's FA(3) schema in a live test
+    [InlineData("1003000001")] // valid checksum, but tax office prefix "100"
+    public void Rejects_nip_with_an_impossible_tax_office_prefix(string input)
+    {
+        var result = Nip.Create(input);
+
+        Assert.False(result.IsSuccess);
+        Assert.Contains("can't start with 0", result.Error!.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("526025027")]   // 9 digits
     [InlineData("52602502744")] // 11 digits
     [InlineData("52602502A4")]

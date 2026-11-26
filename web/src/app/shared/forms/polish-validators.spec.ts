@@ -23,12 +23,18 @@ describe('isValidNip', () => {
     expect(isValidNip(nip)).toBe(true);
   });
 
-  it.each(['5260250275', '1234567890', '526025027', '52602502744', '52602502A4', 'DE5260250274'])(
-    'rejects %s',
-    (nip) => {
-      expect(isValidNip(nip)).toBe(false);
-    },
-  );
+  it.each([
+    '5260250275',
+    '1234567890',
+    '526025027',
+    '52602502744',
+    '52602502A4',
+    'DE5260250274',
+    '0702909538', // valid checksum, impossible tax office prefix (starts with 0)
+    '1003000001', // valid checksum, impossible tax office prefix "100"
+  ])('rejects %s', (nip) => {
+    expect(isValidNip(nip)).toBe(false);
+  });
 });
 
 describe('isValidBankAccount', () => {

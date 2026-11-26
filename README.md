@@ -46,3 +46,11 @@ The dev server forwards `/api` to the API at `https://localhost:7139` (`web/prox
 dotnet test                   # backend; integration tests start SQL Server in Docker (Testcontainers)
 cd web && npm test            # frontend unit tests (Vitest)
 ```
+
+The end-to-end KSeF test talks to the Ministry of Finance's public TEST environment (random test NIP, self-signed certificate), so it's skipped unless you ask for it:
+
+```bash
+KSEF_LIVE_TESTS=1 dotnet test --filter "FullyQualifiedName~KsefLiveTests"
+```
+
+`Ksef:Environment` selects the KSeF environment: `Fake` (default, no network), `Test`, `Demo` or `Production`. Development uses `Test`.
