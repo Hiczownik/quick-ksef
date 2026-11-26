@@ -277,3 +277,29 @@ Mapping choices:
 - Not supported yet: `np II` (services under art. 100), reverse charge, mandatory split payment (`P_18A` is always "no"), foreign currencies.
 
 `GET /api/invoices/{id}/xml` returns the XML of an issued invoice, so it can be inspected before the KSeF integration sends it.
+
+## Own thin KSeF client instead of the official library
+
+The Ministry publishes a C# client (CIRFMF/ksef-client-csharp). QuickKsef uses its own small client for the few flows it needs, so every step is visible and explainable: ~10 endpoints, one class per responsibility.
+
+- `KsefApi`: one method per endpoint, HTTP and JSON only; any non-success status becomes a `KsefException` with KSeF's own error body.
+- `KsefEncryption`: the Ministry's public keys from `GET /security/public-key-certificates` (cached for an hour, the right key chosen by usage and validity), RSA-OAEP with SHA-256, AES-256-CBC with PKCS#7, SHA-256 hashes. A new AES key for every session, as the documentation recommends.
+- `KsefAuthenticator`: challenge → encrypted `{token}|{timestampMs}` → poll the status until 200 → redeem the access token. The access token is cached until a minute before it expires; the cache key contains a hash of the KSeF token, never the token.
+- `KsefClient`: one invoice per interactive session (open → send → close). Closing right away starts the UPO; the invoice's status stays available.
+- `IKsefClient` lives in Application; `FakeKsefClient` (no network, valid-looking KSeF numbers) is used in tests and whenever `Ksef:Environment` is `Fake`.
+
+Resilience: the standard handler retries only safe methods (GET). A POST like "send invoice" is never repeated automatically: after a timeout it may have arrived, and a second copy would come back as a duplicate (440).
+
+## TEST environment: tokens without a qualified signature
+
+A KSeF token can be generated only after logging in once with a signature. Only TEST accepts self-signed certificates, so on TEST the app can do this itself: it creates a certificate with `serialNumber = TINPL-{nip}` (where KSeF reads the NIP), signs the `AuthTokenRequest` with XAdES-BES (enveloped; signed properties with signing time and certificate digest; pattern from the official client), logs in, generates a token with only `InvoiceWrite` and `InvoiceRead` (least privilege), and waits until it's `Active`. `CreateTestTokenAsync` refuses to run on any other environment.
+
+## KSeF number is a value object with its checksum
+
+`KsefNumber` (e.g. `5265877635-20250826-0100001AF629-AF`) checks the length and the CRC-8 checksum (polynomial 0x07) from the documentation, tested with the official example. Numbers from KSeF are checked before they're stored, and the fake client generates numbers with a valid checksum.
+
+## The live test found a real bug in NIP validation
+
+The end-to-end test against the real TEST environment (opt-in: `KSEF_LIVE_TESTS=1`) generated a random NIP `0702909538` with a correct checksum, and the FA(3) schema rejected it. The schema's pattern `[1-9]((\d[1-9])|([1-9]\d))\d{7}` encodes a rule our `Nip` didn't know: the first three digits are the tax office code, so a NIP never starts with 0 and never has `00` in the 2nd and 3rd digit. `Nip` and the browser validator now check it too, so such a number is rejected when it's typed, not when the invoice is sent.
+
+The live test is skipped in CI: it depends on a shared external service with daily maintenance windows. It runs the whole flow (token, authentication, encrypted send, KSeF number with a valid checksum, UPO signed by the Ministry) in about 6 seconds. Offline tests cover the same flow against a fake server that publishes a test RSA key as "the Ministry's key", so they can decrypt what the client sends and compare it with the original.

@@ -12,6 +12,7 @@ export const BANK_ACCOUNT_LENGTH = 26;
 /** Official NIP checksum weights for digits 1–9, usually written as "6 5 7 2 3 4 5 6 7". */
 const NIP_WEIGHTS: readonly number[] = Array.from('657234567', Number);
 const NIP_CHECKSUM_MODULUS = 11;
+const TAX_OFFICE_PREFIX_LENGTH = 3;
 const COUNTRY_PREFIX = 'PL';
 /** "PL" as IBAN digits (P = 25, L = 21), appended when checking an account number. */
 const PL_IBAN_DIGITS = '2521';
@@ -44,9 +45,20 @@ const hasForeignCharacters = (value: string): boolean => {
   return separatorsRemoved.length !== digitsOnly(value).length;
 };
 
+/**
+ * The first three digits are the tax office code: never starting with 0, never "x00".
+ * Same rule as the backend's Nip and KSeF's FA(3) schema.
+ */
+const hasValidTaxOfficePrefix = (digits: string): boolean =>
+  !digits.startsWith('0') && digits.slice(1, TAX_OFFICE_PREFIX_LENGTH) !== '00';
+
 export function isValidNip(value: string): boolean {
   const digits = digitsOnly(value);
-  if (digits.length !== NIP_LENGTH || hasForeignCharacters(value)) {
+  if (
+    digits.length !== NIP_LENGTH ||
+    hasForeignCharacters(value) ||
+    !hasValidTaxOfficePrefix(digits)
+  ) {
     return false;
   }
 

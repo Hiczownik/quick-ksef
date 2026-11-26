@@ -71,9 +71,9 @@ web/                         Angular app
 ### Week 4: KSeF integration
 - [x] Check the current official KSeF 2.0 documentation first (CIRFMF/ksef-api, API 2.10.1)
 - [x] Generate FA(3) XML, validate against the official XSD
-- [ ] Own thin KSeF client: authentication with a KSeF token (RSA-OAEP), encrypted session (AES-256-CBC), send, status, UPO
-- [ ] TEST environment: self-signed XAdES login to create a KSeF token for a random test NIP
-- [ ] `IKsefClient` with a fake implementation for local work and tests
+- [x] Own thin KSeF client: authentication with a KSeF token (RSA-OAEP), encrypted session (AES-256-CBC), send, status, UPO
+- [x] TEST environment: self-signed XAdES login to create a KSeF token for a random test NIP
+- [x] `IKsefClient` with a fake implementation for local work and tests
 - [ ] Hangfire job sends the invoice and checks its status; store KSeF number and UPO
 - [ ] UI: connect to KSeF, send an issued invoice, show its KSeF status
 
