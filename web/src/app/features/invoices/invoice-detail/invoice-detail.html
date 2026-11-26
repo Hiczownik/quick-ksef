@@ -1,0 +1,155 @@
+@if (loading()) {
+  <mat-progress-bar mode="indeterminate" />
+}
+
+@if (error(); as message) {
+  <p class="form-error" role="alert">{{ message }}</p>
+}
+
+@if (invoice(); as inv) {
+  <div class="header">
+    <div class="title">
+      <h1>{{ title() }}</h1>
+      <app-invoice-status [status]="inv.status" />
+    </div>
+
+    <div class="actions">
+      <button mat-stroked-button type="button" (click)="downloadPdf()" [disabled]="busy()">
+        <mat-icon>picture_as_pdf</mat-icon>
+        {{ isDraft() ? 'Preview PDF' : 'Download PDF' }}
+      </button>
+      @if (isDraft()) {
+        <a mat-stroked-button [routerLink]="['/invoices', inv.id, 'edit']">
+          <mat-icon>edit</mat-icon>
+          Edit
+        </a>
+        <button mat-stroked-button type="button" (click)="delete()" [disabled]="busy()">
+          <mat-icon>delete</mat-icon>
+          Delete
+        </button>
+        <button mat-flat-button type="button" (click)="issue()" [disabled]="busy()">
+          <mat-icon>task_alt</mat-icon>
+          Issue
+        </button>
+      }
+    </div>
+  </div>
+
+  @if (busy()) {
+    <mat-progress-bar mode="indeterminate" />
+  }
+
+  <div class="facts">
+    <div>
+      <span class="label">Issue date</span>
+      {{ inv.issueDate ?? 'when issued' }}
+    </div>
+    <div>
+      <span class="label">Sale date</span>
+      {{ inv.saleDate }}
+    </div>
+    <div>
+      <span class="label">Payment due</span>
+      {{ inv.dueDate }}
+    </div>
+    <div>
+      <span class="label">Payment</span>
+      {{ paymentLabel(inv.paymentMethod) }}
+    </div>
+  </div>
+
+  <div class="parties">
+    @for (party of parties(); track party.title) {
+      <mat-card appearance="outlined">
+        <mat-card-content>
+          <h2>{{ party.title }}</h2>
+          <strong>{{ party.data.name }}</strong><br />
+          {{ party.data.street }}<br />
+          {{ party.data.postalCode }} {{ party.data.city }}<br />
+          NIP {{ party.data.nip }}
+        </mat-card-content>
+      </mat-card>
+    }
+  </div>
+
+  <div class="table-container">
+    <table>
+      <thead>
+        <tr>
+          <th class="text">#</th>
+          <th class="text">Product or service</th>
+          <th>Quantity</th>
+          <th class="text">Unit</th>
+          <th>Net price</th>
+          <th>VAT</th>
+          <th>Net value</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (line of inv.lines; track line.position) {
+          <tr>
+            <td class="text">{{ line.position }}</td>
+            <td class="text">{{ line.name }}</td>
+            <td>{{ formatQuantity(line.quantity) }}</td>
+            <td class="text">{{ line.unit }}</td>
+            <td>{{ formatAmount(line.unitNetPrice) }}</td>
+            <td>{{ vatRateLabel(line.vatRate) }}</td>
+            <td>{{ formatAmount(line.netAmount) }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <div class="bottom">
+    <div class="payment-info">
+      @if (inv.sellerBankAccount && inv.paymentMethod === PaymentMethod.Transfer) {
+        <p>
+          <span class="label">Bank account</span> {{ formatBankAccount(inv.sellerBankAccount) }}
+        </p>
+      }
+      @if (inv.vatExemptionBasis) {
+        <p><span class="label">VAT exemption basis</span> {{ inv.vatExemptionBasis }}</p>
+      }
+    </div>
+
+    <section class="totals" aria-label="Totals">
+      <table>
+        <thead>
+          <tr>
+            <th>VAT rate</th>
+            <th>Net</th>
+            <th>VAT</th>
+            <th>Gross</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (total of inv.vatSummary; track total.vatRate) {
+            <tr>
+              <td>{{ vatRateLabel(total.vatRate) }}</td>
+              <td>{{ formatAmount(total.net) }}</td>
+              <td>{{ formatAmount(total.vat) }}</td>
+              <td>{{ formatAmount(total.gross) }}</td>
+            </tr>
+          }
+        </tbody>
+        <tfoot>
+          <tr>
+            <th>Total</th>
+            <td>{{ formatAmount(inv.netTotal) }}</td>
+            <td>{{ formatAmount(inv.vatTotal) }}</td>
+            <td>{{ formatAmount(inv.grossTotal) }}</td>
+          </tr>
+        </tfoot>
+      </table>
+      <p class="to-pay">
+        To pay: <strong>{{ formatAmount(inv.grossTotal) }} {{ inv.currency }}</strong>
+      </p>
+    </section>
+  </div>
+
+  <a mat-button routerLink="/invoices">
+    <mat-icon>arrow_back</mat-icon>
+    All invoices
+  </a>
+}

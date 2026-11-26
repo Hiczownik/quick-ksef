@@ -91,3 +91,20 @@ export const postalCodeValidator = textValidator(PolishErrors.postalCode, (value
   POSTAL_CODE.test(value.trim()),
 );
 export const bankAccountValidator = textValidator(PolishErrors.bankAccount, isValidBankAccount);
+
+const ACCOUNT_CHECK_DIGITS = 2;
+const ACCOUNT_GROUP_SIZE = 4;
+
+/** The usual printed form of a Polish account number, as on the PDF: "61 1090 1014 0000 0712 1981 2874". */
+export function formatBankAccount(account: string): string {
+  const digits = digitsOnly(account);
+  const groups = Array.from(
+    { length: Math.ceil((digits.length - ACCOUNT_CHECK_DIGITS) / ACCOUNT_GROUP_SIZE) },
+    (_, index) =>
+      digits.slice(
+        ACCOUNT_CHECK_DIGITS + index * ACCOUNT_GROUP_SIZE,
+        ACCOUNT_CHECK_DIGITS + (index + 1) * ACCOUNT_GROUP_SIZE,
+      ),
+  );
+  return [digits.slice(0, ACCOUNT_CHECK_DIGITS), ...groups].join(' ');
+}

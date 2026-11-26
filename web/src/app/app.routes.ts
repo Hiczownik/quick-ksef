@@ -26,6 +26,31 @@ export const routes: Routes = [
         loadComponent: async () => (await import('./features/home/home')).Home,
       },
       {
+        path: 'invoices',
+        title: 'Invoices · QuickKsef',
+        loadComponent: async () =>
+          (await import('./features/invoices/invoice-list/invoice-list')).InvoiceList,
+      },
+      {
+        // Before "invoices/:id", so "new" isn't read as an id.
+        path: 'invoices/new',
+        title: 'New invoice · QuickKsef',
+        loadComponent: async () =>
+          (await import('./features/invoices/invoice-form/invoice-form')).InvoiceForm,
+      },
+      {
+        path: 'invoices/:id',
+        title: 'Invoice · QuickKsef',
+        loadComponent: async () =>
+          (await import('./features/invoices/invoice-detail/invoice-detail')).InvoiceDetail,
+      },
+      {
+        path: 'invoices/:id/edit',
+        title: 'Edit draft · QuickKsef',
+        loadComponent: async () =>
+          (await import('./features/invoices/invoice-form/invoice-form')).InvoiceForm,
+      },
+      {
         path: 'company',
         title: 'Company profile · QuickKsef',
         loadComponent: async () => (await import('./features/company/company-page')).CompanyPage,

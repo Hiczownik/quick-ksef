@@ -218,3 +218,27 @@ Errors with a code but no field (409 `Contractor.DuplicateNip`) are mapped to th
 ## List search
 
 The contractor search waits 300 ms after the last keystroke before calling the API. Each request gets a number, and a response is only shown if it belongs to the newest request, so a slow response to an older search can't replace the results of a newer one.
+
+## Money in the browser without floating point
+
+The invoice form shows the totals live while the user types. JavaScript numbers are binary floating point: `Math.round(1.005 * 100) / 100` is `1.00`, not `1.01`. The backend uses C# `decimal`, so a float-based preview could differ by a grosz from the invoice the API creates.
+
+So the preview never uses floating point for amounts: what the user typed is parsed into a whole number (`BigInt`) with a known number of decimal places (`shared/money/decimal.ts`), and the calculation repeats the backend's rules exactly (line net rounded half up, VAT once per rate). The frontend tests use the same cases as the backend tests (1.5 × 33.33 = 50.00, 1.005 × 1 = 1.01, per-rate VAT, half-up rounding), and a browser run checked that the live total equals the total the API returned (2 750,48 PLN both).
+
+Numbers are typed the Polish way (`12,50`, `1 234,50`); both `,` and `.` are accepted. The API still validates everything; the preview is only a preview.
+
+## Dates as strings
+
+Invoice dates are calendar days, like `DateOnly` in the API. They stay `"yyyy-MM-dd"` strings in the frontend and are edited with the native `<input type="date">`, which uses exactly that format. A JavaScript `Date` is a moment in time, and `toISOString()` would turn 26 November 00:30 in Warsaw into "2026-11-25". "Today" is computed in the Europe/Warsaw time zone, whatever the user's computer is set to.
+
+## Editing a draft finds the contractor by NIP
+
+An invoice stores a copy of the buyer, not a link to the contractor. When a draft is edited, the contractor is found again by NIP (unique in each user's list). If it was deleted in the meantime, the user is asked to choose the buyer again.
+
+## PDF download through HttpClient
+
+The PDF endpoint needs the access token in the `Authorization` header, and the token is deliberately never in a cookie, so a plain `<a href>` can't download it. The app fetches the PDF as a blob through `HttpClient` (the interceptor adds the token), reads the file name from `Content-Disposition`, and hands it to the browser's download.
+
+## Component tests use Material's test harnesses
+
+Dropdowns (`mat-select`) are operated in tests through `MatSelectHarness`: open, click an option, like a user. The tests don't reach into component internals, so they keep working when the implementation changes.
