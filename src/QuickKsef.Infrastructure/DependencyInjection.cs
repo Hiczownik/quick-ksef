@@ -1,3 +1,6 @@
+using Hangfire;
+using Hangfire.SqlServer;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -11,7 +14,9 @@ using QuickKsef.Application.Invoices;
 using QuickKsef.Application.Ksef;
 using QuickKsef.Infrastructure.Ksef;
 using QuickKsef.Infrastructure.Ksef.Api;
+using QuickKsef.Infrastructure.Jobs;
 using QuickKsef.Infrastructure.Ksef.Fa3;
+using QuickKsef.Infrastructure.Security;
 using QuickKsef.Infrastructure.Pdf;
 using QuickKsef.Infrastructure.Identity;
 using QuickKsef.Infrastructure.Persistence;
@@ -41,6 +46,8 @@ public static class DependencyInjection
         AddIdentity(services);
         AddVatWhiteList(services);
         AddKsef(services, configuration);
+        AddSecrets(services);
+        AddBackgroundJobs(services, configuration, connectionString);
 
         // Free Community license: for individuals, open source and companies under $1M annual revenue.
         QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
@@ -48,6 +55,44 @@ public static class DependencyInjection
         services.AddSingleton<IInvoiceXmlWriter, Fa3InvoiceWriter>();
 
         return services;
+    }
+
+    private static void AddSecrets(IServiceCollection services)
+    {
+        // Keys live in the database, so tokens encrypted before a restart or a new deployment can still be read.
+        services.AddDataProtection()
+            .SetApplicationName("QuickKsef")
+            .PersistKeysToDbContext<QuickKsefDbContext>();
+        services.AddSingleton<ISecretProtector, DataProtectionSecretProtector>();
+    }
+
+    private static void AddBackgroundJobs(IServiceCollection services, IConfiguration configuration, string connectionString)
+    {
+        if (!configuration.GetValue("BackgroundJobs:Enabled", true))
+        {
+            services.AddSingleton<IBackgroundJobs, DisabledBackgroundJobs>();
+            return;
+        }
+
+        services.AddHangfire(hangfire => hangfire
+            .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
+            .UseSimpleAssemblyNameTypeSerializer()
+            .UseRecommendedSerializerSettings()
+            .UseSqlServerStorage(connectionString, new SqlServerStorageOptions
+            {
+                SqlClientFactory = Microsoft.Data.SqlClient.SqlClientFactory.Instance,
+                // Hangfire creates and upgrades its own tables (schema "HangFire"), separate from EF migrations.
+                PrepareSchemaIfNecessary = true,
+                QueuePollInterval = TimeSpan.Zero,
+            }));
+
+        services.AddHangfireServer(server =>
+        {
+            server.WorkerCount = Environment.ProcessorCount;
+            // Delayed jobs (the next status check) are picked up every second instead of every 15 seconds.
+            server.SchedulePollingInterval = TimeSpan.FromSeconds(1);
+        });
+        services.AddScoped<IBackgroundJobs, HangfireBackgroundJobs>();
     }
 
     private static void AddKsef(IServiceCollection services, IConfiguration configuration)

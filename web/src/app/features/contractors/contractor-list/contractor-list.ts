@@ -15,7 +15,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { MatSnackBar } from '@angular/material/snack-bar';
+import { Notifier } from '../../../shared/notifier';
 import { MatTableModule } from '@angular/material/table';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { RouterLink } from '@angular/router';
@@ -49,7 +49,7 @@ export const PAGE_SIZE = 20;
 export class ContractorList implements OnInit {
   private readonly contractors = inject(ContractorsService);
   private readonly dialog = inject(MatDialog);
-  private readonly snackBar = inject(MatSnackBar);
+  private readonly notifier = inject(Notifier);
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly columns = ['name', 'nip', 'address', 'actions'] as const;
@@ -96,7 +96,7 @@ export class ContractorList implements OnInit {
 
     try {
       await this.contractors.delete(contractor.id);
-      this.snackBar.open(`${contractor.name} deleted.`);
+      this.notifier.show(`${contractor.name} deleted.`);
       await this.load();
     } catch (error) {
       this.error.set(toProblemDetails(error).title);

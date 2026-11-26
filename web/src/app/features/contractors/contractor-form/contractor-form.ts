@@ -8,7 +8,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { MatSnackBar } from '@angular/material/snack-bar';
+import { Notifier } from '../../../shared/notifier';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { Router, RouterLink } from '@angular/router';
 import { applyServerErrors, toProblemDetails } from '../../../core/api/problem-details';
@@ -78,7 +78,7 @@ const NOT_FOUND: LookupMessage = {
 export class ContractorForm implements OnInit {
   private readonly contractors = inject(ContractorsService);
   private readonly router = inject(Router);
-  private readonly snackBar = inject(MatSnackBar);
+  private readonly notifier = inject(Notifier);
 
   /** From the route (contractors/:id); undefined on contractors/new. */
   readonly id = input<string>();
@@ -155,7 +155,7 @@ export class ContractorForm implements OnInit {
       const saved = id
         ? await this.contractors.update(id, value)
         : await this.contractors.create(value);
-      this.snackBar.open(`${saved.name} saved.`);
+      this.notifier.show(`${saved.name} saved.`);
       await this.router.navigateByUrl(LIST_URL);
     } catch (error) {
       this.errors.set(applyServerErrors(this.form, toProblemDetails(error), FIELD_BY_ERROR_CODE));

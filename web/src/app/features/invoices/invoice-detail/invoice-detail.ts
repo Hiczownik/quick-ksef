@@ -1,7 +1,9 @@
+import { DatePipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   inject,
   input,
   OnInit,
@@ -12,7 +14,8 @@ import { MatCardModule } from '@angular/material/card';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { MatSnackBar } from '@angular/material/snack-bar';
+import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { Notifier } from '../../../shared/notifier';
 import { Router, RouterLink } from '@angular/router';
 import { toProblemDetails } from '../../../core/api/problem-details';
 import { confirm } from '../../../shared/confirm-dialog/confirm-dialog';
@@ -26,8 +29,18 @@ import {
   InvoiceParty,
   InvoicesService,
   InvoiceStatus,
+  KSEF_IN_PROGRESS,
+  KSEF_SENDABLE,
+  KsefStatus,
   PaymentMethod,
 } from '../invoices.service';
+import { KSEF_MESSAGES, KSEF_TONES } from '../ksef-status';
+
+/** How often the page asks the API again while a background job is sending the invoice to KSeF. */
+export const KSEF_POLL_INTERVAL_MS = 2000;
+
+const wait = (milliseconds: number): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, milliseconds));
 
 const PAYMENT_LABELS: Readonly<Record<PaymentMethod, string>> = {
   Transfer: 'Bank transfer',
@@ -38,11 +51,13 @@ const PAYMENT_LABELS: Readonly<Record<PaymentMethod, string>> = {
 @Component({
   selector: 'app-invoice-detail',
   imports: [
+    DatePipe,
     RouterLink,
     MatButtonModule,
     MatCardModule,
     MatIconModule,
     MatProgressBarModule,
+    MatProgressSpinnerModule,
     InvoiceStatusBadge,
   ],
   templateUrl: './invoice-detail.html',
@@ -52,8 +67,12 @@ const PAYMENT_LABELS: Readonly<Record<PaymentMethod, string>> = {
 export class InvoiceDetail implements OnInit {
   private readonly invoices = inject(InvoicesService);
   private readonly dialog = inject(MatDialog);
-  private readonly snackBar = inject(MatSnackBar);
+  private readonly notifier = inject(Notifier);
   private readonly router = inject(Router);
+
+  /** Stops polling when the user leaves the page. */
+  private destroyed = false;
+  private polling = false;
 
   readonly id = input.required<string>();
 
@@ -68,6 +87,21 @@ export class InvoiceDetail implements OnInit {
   protected readonly error = signal<string | null>(null);
 
   protected readonly isDraft = computed(() => this.invoice()?.status === InvoiceStatus.Draft);
+
+  protected readonly ksefStatus = computed(() => this.invoice()?.ksef.status ?? KsefStatus.NotSent);
+  protected readonly ksefMessage = computed(() => KSEF_MESSAGES[this.ksefStatus()]);
+  protected readonly ksefTone = computed(() => KSEF_TONES[this.ksefStatus()]);
+  protected readonly ksefInProgress = computed(() => KSEF_IN_PROGRESS.includes(this.ksefStatus()));
+  protected readonly canSendToKsef = computed(
+    () => !this.isDraft() && KSEF_SENDABLE.includes(this.ksefStatus()),
+  );
+  protected readonly sendLabel = computed(() =>
+    this.ksefStatus() === KsefStatus.SendFailed ? 'Send again' : 'Send to KSeF',
+  );
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => (this.destroyed = true));
+  }
   protected readonly title = computed(() => {
     const invoice = this.invoice();
     return invoice?.number ? `Invoice ${invoice.number}` : 'Draft invoice';
@@ -91,6 +125,57 @@ export class InvoiceDetail implements OnInit {
     } finally {
       this.loading.set(false);
     }
+    // Opened while a background job is still working on it: keep the status up to date.
+    void this.followKsef();
+  }
+
+  protected async sendToKsef(): Promise<void> {
+    await this.run(async () => {
+      this.invoice.set(await this.invoices.sendToKsef(this.id()));
+      this.notifier.show('Sending to KSeF…');
+    });
+    void this.followKsef();
+  }
+
+  protected async downloadUpo(): Promise<void> {
+    await this.run(async () => {
+      const file = await this.invoices.downloadUpo(this.id());
+      saveFile(file.content, file.fileName);
+    });
+  }
+
+  /** Reloads the invoice every few seconds until the background jobs are done (and the UPO is stored). */
+  private async followKsef(): Promise<void> {
+    if (this.polling) {
+      return;
+    }
+    this.polling = true;
+    try {
+      await this.pollKsef();
+    } finally {
+      this.polling = false;
+    }
+  }
+
+  private async pollKsef(): Promise<void> {
+    const invoice = this.invoice();
+    const waitingForUpo = invoice?.ksef.status === KsefStatus.Accepted && !invoice.ksef.hasUpo;
+    if (this.destroyed || !(this.ksefInProgress() || waitingForUpo)) {
+      return;
+    }
+
+    await wait(KSEF_POLL_INTERVAL_MS);
+    if (this.destroyed) {
+      return;
+    }
+
+    try {
+      this.invoice.set(await this.invoices.get(this.id()));
+    } catch (error) {
+      this.error.set(toProblemDetails(error).title);
+      return;
+    }
+    await this.pollKsef();
   }
 
   protected paymentLabel(method: PaymentMethod): string {
@@ -112,7 +197,7 @@ export class InvoiceDetail implements OnInit {
       await this.run(async () => {
         const issued = await this.invoices.issue(this.id());
         this.invoice.set(issued);
-        this.snackBar.open(`Invoice ${issued.number} issued.`);
+        this.notifier.show(`Invoice ${issued.number} issued.`);
       });
     }
   }
@@ -127,7 +212,7 @@ export class InvoiceDetail implements OnInit {
     if (confirmed) {
       await this.run(async () => {
         await this.invoices.delete(this.id());
-        this.snackBar.open('Draft deleted.');
+        this.notifier.show('Draft deleted.');
         await this.router.navigateByUrl('/invoices');
       });
     }

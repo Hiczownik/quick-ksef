@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using QuickKsef.Api.Common;
 using QuickKsef.Application.Common;
 using QuickKsef.Application.Invoices;
+using QuickKsef.Application.Ksef;
 using QuickKsef.Domain.Invoices;
 
 namespace QuickKsef.Api.Invoices;
@@ -58,6 +59,35 @@ public sealed class InvoicesController : ApiControllerBase
     {
         var result = await handler.HandleAsync(id, cancellationToken);
 
+        return result.IsSuccess
+            ? File(result.Value.Content, "application/xml", result.Value.FileName)
+            : ToProblem(result.Error!);
+    }
+
+    /// <summary>
+    /// Queues an issued invoice for KSeF. Sending and the status checks run in the background;
+    /// the invoice's "ksef" field shows the progress.
+    /// </summary>
+    [HttpPost("{id:guid}/ksef")]
+    [ProducesResponseType<InvoiceDto>(StatusCodes.Status202Accepted)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> SendToKsef(
+        Guid id, [FromServices] QueueInvoiceForKsefHandler handler, CancellationToken cancellationToken)
+    {
+        var result = await handler.HandleAsync(id, cancellationToken);
+        return result.IsSuccess
+            ? AcceptedAtAction(nameof(Get), new { id }, result.Value)
+            : ToProblem(result.Error!);
+    }
+
+    /// <summary>The UPO: KSeF's official confirmation of receipt, an XML signed by the Ministry of Finance.</summary>
+    [HttpGet("{id:guid}/upo")]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK, "application/xml")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Upo(Guid id, [FromServices] GetInvoiceUpoHandler handler, CancellationToken cancellationToken)
+    {
+        var result = await handler.HandleAsync(id, cancellationToken);
         return result.IsSuccess
             ? File(result.Value.Content, "application/xml", result.Value.FileName)
             : ToProblem(result.Error!);

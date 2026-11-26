@@ -33,7 +33,8 @@ public class InvoicePdfGeneratorTests
         [new VatRateTotalDto("23", 1500m, 345m, 1845m), new VatRateTotalDto("zw", 150m, 0m, 150m)],
         1650m,
         345m,
-        1995m);
+        1995m,
+        new KsefInfoDto(KsefStatus.NotSent, null, null, null, HasUpo: false));
 
     private static string TextOf(InvoiceDto invoice)
     {

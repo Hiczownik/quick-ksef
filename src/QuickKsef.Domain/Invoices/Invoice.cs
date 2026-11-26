@@ -69,6 +69,20 @@ public sealed class Invoice
 
     public DateTimeOffset CreatedAt { get; private set; }
 
+    public KsefStatus KsefStatus { get; private set; } = KsefStatus.NotSent;
+
+    /// <summary>Where KSeF can be asked about this invoice: the session and the invoice reference numbers.</summary>
+    public string? KsefSessionReference { get; private set; }
+
+    public string? KsefInvoiceReference { get; private set; }
+
+    public KsefNumber? KsefNumber { get; private set; }
+
+    public DateTimeOffset? KsefAcceptedAt { get; private set; }
+
+    /// <summary>Why the last attempt failed or KSeF rejected the invoice, for the user to read.</summary>
+    public string? KsefError { get; private set; }
+
     public static Invoice CreateDraft(Guid ownerId, InvoiceContent content, DateTimeOffset createdAt)
     {
         var invoice = new Invoice
@@ -115,6 +129,68 @@ public sealed class Invoice
         SequenceNumber = sequenceNumber;
         Number = FormatNumber(today, sequenceNumber);
         return Result.Success();
+    }
+
+    /// <summary>
+    /// Queues the invoice for KSeF. Allowed for an issued invoice that isn't in KSeF yet, or whose last
+    /// attempt couldn't reach KSeF. A rejected invoice can't be sent again with the same number.
+    /// </summary>
+    public Result QueueForKsef()
+    {
+        if (Status != InvoiceStatus.Issued)
+        {
+            return InvoiceErrors.NotIssued;
+        }
+
+        if (KsefStatus is not (KsefStatus.NotSent or KsefStatus.SendFailed))
+        {
+            return KsefErrors.AlreadySent;
+        }
+
+        KsefStatus = KsefStatus.Sending;
+        KsefError = null;
+        return Result.Success();
+    }
+
+    // The transitions below are made by the background jobs. Calling them in the wrong state is a bug,
+    // not a user error, so they throw instead of returning a Result.
+
+    public void MarkSentToKsef(string sessionReference, string invoiceReference)
+    {
+        EnsureKsefStatus(KsefStatus.Sending);
+        KsefSessionReference = sessionReference;
+        KsefInvoiceReference = invoiceReference;
+        KsefStatus = KsefStatus.Sent;
+    }
+
+    public void MarkKsefSendFailed(string reason)
+    {
+        EnsureKsefStatus(KsefStatus.Sending);
+        KsefStatus = KsefStatus.SendFailed;
+        KsefError = reason;
+    }
+
+    public void MarkAcceptedByKsef(KsefNumber number, DateTimeOffset acceptedAt)
+    {
+        EnsureKsefStatus(KsefStatus.Sent);
+        KsefNumber = number;
+        KsefAcceptedAt = acceptedAt;
+        KsefStatus = KsefStatus.Accepted;
+    }
+
+    public void MarkRejectedByKsef(string reason)
+    {
+        EnsureKsefStatus(KsefStatus.Sent);
+        KsefStatus = KsefStatus.Rejected;
+        KsefError = reason;
+    }
+
+    private void EnsureKsefStatus(KsefStatus expected)
+    {
+        if (KsefStatus != expected)
+        {
+            throw new InvalidOperationException($"Invoice {Number} is {KsefStatus} in KSeF, expected {expected}.");
+        }
     }
 
     public static string FormatNumber(DateOnly issueDate, int sequenceNumber) =>

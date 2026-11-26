@@ -23,6 +23,25 @@ namespace QuickKsef.Infrastructure.Persistence.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("FriendlyName")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Xml")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("DataProtectionKeys");
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole<System.Guid>", b =>
                 {
                     b.Property<Guid>("Id")
@@ -166,6 +185,9 @@ namespace QuickKsef.Infrastructure.Persistence.Migrations
                         .HasColumnType("char(26)")
                         .IsFixedLength();
 
+                    b.Property<DateTimeOffset?>("KsefConnectedAt")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(256)
@@ -180,6 +202,11 @@ namespace QuickKsef.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid>("OwnerId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ProtectedKsefToken")
+                        .HasMaxLength(2000)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(2000)");
 
                     b.ComplexProperty(typeof(Dictionary<string, object>), "Address", "QuickKsef.Domain.Companies.Company.Address#Address", b1 =>
                         {
@@ -292,6 +319,35 @@ namespace QuickKsef.Infrastructure.Persistence.Migrations
 
                     b.Property<DateOnly?>("IssueDate")
                         .HasColumnType("date");
+
+                    b.Property<DateTimeOffset?>("KsefAcceptedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("KsefError")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("KsefInvoiceReference")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("KsefNumber")
+                        .HasMaxLength(35)
+                        .IsUnicode(false)
+                        .HasColumnType("char(35)")
+                        .IsFixedLength();
+
+                    b.Property<string>("KsefSessionReference")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("KsefStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)");
 
                     b.Property<decimal>("NetTotal")
                         .HasColumnType("decimal(18,2)");
@@ -437,6 +493,23 @@ namespace QuickKsef.Infrastructure.Persistence.Migrations
                     b.HasIndex("OwnerId", "Status", "IssueDate");
 
                     b.ToTable("Invoices", (string)null);
+                });
+
+            modelBuilder.Entity("QuickKsef.Domain.Invoices.KsefUpo", b =>
+                {
+                    b.Property<Guid>("InvoiceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<DateTimeOffset>("ReceivedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("InvoiceId");
+
+                    b.ToTable("KsefUpos", (string)null);
                 });
 
             modelBuilder.Entity("QuickKsef.Infrastructure.Identity.RefreshToken", b =>
@@ -673,6 +746,15 @@ namespace QuickKsef.Infrastructure.Persistence.Migrations
                         });
 
                     b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("QuickKsef.Domain.Invoices.KsefUpo", b =>
+                {
+                    b.HasOne("QuickKsef.Domain.Invoices.Invoice", null)
+                        .WithOne()
+                        .HasForeignKey("QuickKsef.Domain.Invoices.KsefUpo", "InvoiceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("QuickKsef.Infrastructure.Identity.RefreshToken", b =>

@@ -1,3 +1,4 @@
+using Hangfire;
 using System.Text.Json.Serialization;
 using QuickKsef.Api.Auth;
 using QuickKsef.Application;
@@ -31,6 +32,13 @@ app.UseStatusCodePages();
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi().AllowAnonymous();
+
+    // Background jobs (KSeF sending, status checks) at /hangfire. Hangfire's default filter allows
+    // only requests from this machine; AllowAnonymous just skips our JWT check for the dashboard pages.
+    if (app.Configuration.GetValue("BackgroundJobs:Enabled", true))
+    {
+        app.MapHangfireDashboard("/hangfire").AllowAnonymous();
+    }
 }
 
 app.UseHttpsRedirection();

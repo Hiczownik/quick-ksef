@@ -53,4 +53,6 @@ The end-to-end KSeF test talks to the Ministry of Finance's public TEST environm
 KSEF_LIVE_TESTS=1 dotnet test --filter "FullyQualifiedName~KsefLiveTests"
 ```
 
-`Ksef:Environment` selects the KSeF environment: `Fake` (default, no network), `Test`, `Demo` or `Production`. Development uses `Test`.
+`Ksef:Environment` selects the KSeF environment: `Fake` (default, no network), `Test`, `Demo` or `Production`. Development uses `Test`: in the company profile, "Connect to KSeF Test" creates a token automatically (use a random test NIP, the TEST environment is shared).
+
+Background jobs (sending to KSeF, status checks) run with Hangfire in the same SQL Server database; in Development the dashboard is at `https://localhost:7139/hangfire` (local requests only).

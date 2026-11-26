@@ -45,6 +45,14 @@ internal sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
             .HasConversion(account => account!.Value, value => BankAccountNumber.Create(value).Value)
             .HasMaxLength(26).IsFixedLength().IsUnicode(false);
 
+        builder.Property(i => i.KsefStatus).HasConversion<string>().HasMaxLength(20).IsUnicode(false);
+        builder.Property(i => i.KsefSessionReference).HasMaxLength(64).IsUnicode(false);
+        builder.Property(i => i.KsefInvoiceReference).HasMaxLength(64).IsUnicode(false);
+        builder.Property(i => i.KsefNumber)
+            .HasConversion(number => number!.Value, value => KsefNumber.Create(value).Value)
+            .HasMaxLength(KsefNumber.Length).IsFixedLength().IsUnicode(false);
+        builder.Property(i => i.KsefError).HasMaxLength(2000);
+
         builder.ComplexProperty(i => i.Seller, party => ConfigureParty(party, "Seller"));
         builder.ComplexProperty(i => i.Buyer, party => ConfigureParty(party, "Buyer"));
 

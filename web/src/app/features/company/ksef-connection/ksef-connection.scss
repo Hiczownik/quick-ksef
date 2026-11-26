@@ -1,0 +1,49 @@
+mat-card {
+  max-width: 720px;
+  margin-top: 24px;
+  overflow: hidden;
+}
+
+h3 {
+  margin: 16px 0 8px;
+  font: var(--mat-sys-title-small);
+}
+
+.connected {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
+}
+
+.test {
+  padding: 4px 16px 16px;
+  border-radius: 8px;
+  background: var(--mat-sys-surface-container);
+}
+
+.nip {
+  font-variant-numeric: tabular-nums;
+  user-select: all;
+}
+
+.token {
+  width: 100%;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+
+.form-error {
+  margin: 0 0 8px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--mat-sys-error-container);
+  color: var(--mat-sys-on-error-container);
+}

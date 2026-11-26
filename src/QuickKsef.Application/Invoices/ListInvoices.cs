@@ -58,12 +58,12 @@ public sealed class ListInvoicesHandler(IApplicationDbContext db, ICurrentUser c
             .Select(i => new
             {
                 i.Id, i.Number, i.Status, i.IssueDate, i.SaleDate, i.DueDate,
-                BuyerName = i.Buyer.Name, BuyerNip = i.Buyer.Nip, i.GrossTotal, i.Currency,
+                BuyerName = i.Buyer.Name, BuyerNip = i.Buyer.Nip, i.GrossTotal, i.Currency, i.KsefStatus,
             })
             .ToListAsync(cancellationToken);
 
         var items = rows.ConvertAll(r => new InvoiceSummaryDto(
-            r.Id, r.Number, r.Status, r.IssueDate, r.SaleDate, r.DueDate, r.BuyerName, r.BuyerNip.Value, r.GrossTotal, r.Currency));
+            r.Id, r.Number, r.Status, r.IssueDate, r.SaleDate, r.DueDate, r.BuyerName, r.BuyerNip.Value, r.GrossTotal, r.Currency, r.KsefStatus));
 
         return new PagedList<InvoiceSummaryDto>(items, page, pageSize, totalCount);
     }

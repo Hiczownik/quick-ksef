@@ -51,6 +51,49 @@
     <mat-progress-bar mode="indeterminate" />
   }
 
+  @if (!isDraft()) {
+    <section class="ksef" [class]="ksefTone()" aria-label="KSeF" aria-live="polite">
+      <div class="ksef-text">
+        <h2>KSeF</h2>
+        <p>{{ ksefMessage() }}</p>
+        @if (inv.ksef.ksefNumber) {
+          <p>
+            KSeF number: <strong class="ksef-number">{{ inv.ksef.ksefNumber }}</strong>
+            <span class="label inline"
+              >accepted {{ inv.ksef.acceptedAt | date: 'yyyy-MM-dd HH:mm' }}</span
+            >
+          </p>
+        }
+        @if (inv.ksef.error) {
+          <p class="ksef-error">{{ inv.ksef.error }}</p>
+        }
+      </div>
+      <div class="ksef-actions">
+        @if (ksefInProgress()) {
+          <mat-spinner diameter="28" aria-label="Waiting for KSeF" />
+        }
+        @if (canSendToKsef()) {
+          <button mat-flat-button type="button" (click)="sendToKsef()" [disabled]="busy()">
+            <mat-icon>send</mat-icon>
+            {{ sendLabel() }}
+          </button>
+        }
+        @if (inv.ksef.hasUpo) {
+          <button
+            mat-stroked-button
+            type="button"
+            (click)="downloadUpo()"
+            [disabled]="busy()"
+            title="Official confirmation of receipt, signed by the Ministry of Finance"
+          >
+            <mat-icon>verified</mat-icon>
+            UPO
+          </button>
+        }
+      </div>
+    </section>
+  }
+
   <div class="facts">
     <div>
       <span class="label">Issue date</span>

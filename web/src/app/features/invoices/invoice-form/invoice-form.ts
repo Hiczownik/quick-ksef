@@ -25,7 +25,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
-import { MatSnackBar } from '@angular/material/snack-bar';
+import { Notifier } from '../../../shared/notifier';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
@@ -131,7 +131,7 @@ export class InvoiceForm implements OnInit {
   private readonly contractorsApi = inject(ContractorsService);
   private readonly companies = inject(CompanyService);
   private readonly router = inject(Router);
-  private readonly snackBar = inject(MatSnackBar);
+  private readonly notifier = inject(Notifier);
   private readonly fb = inject(NonNullableFormBuilder);
 
   /** From the route (invoices/:id/edit); undefined on invoices/new. */
@@ -275,7 +275,7 @@ export class InvoiceForm implements OnInit {
       const saved = id
         ? await this.invoices.update(id, request)
         : await this.invoices.create(request);
-      this.snackBar.open('Draft saved.');
+      this.notifier.show('Draft saved.');
       await this.router.navigateByUrl(`/invoices/${saved.id}`);
     } catch (error) {
       this.errors.set(applyServerErrors(this.form, toProblemDetails(error)));

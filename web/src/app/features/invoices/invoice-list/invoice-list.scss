@@ -87,3 +87,28 @@ table {
     display: none;
   }
 }
+
+// KSeF status in the list: a small colored label, same colors as on the invoice page.
+.ksef {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font: var(--mat-sys-label-small);
+  white-space: nowrap;
+
+  &.success {
+    background: var(--mat-sys-primary-container);
+    color: var(--mat-sys-on-primary-container);
+  }
+
+  &.error {
+    background: var(--mat-sys-error-container);
+    color: var(--mat-sys-on-error-container);
+  }
+
+  &.progress,
+  &.neutral {
+    background: var(--mat-sys-surface-container-highest);
+    color: var(--mat-sys-on-surface-variant);
+  }
+}
