@@ -34,7 +34,7 @@ FileHolder's `docker/caddy/Caddyfile` gets a site block for QuickKsef (a pull re
 
 ### 4. The server
 
-The memory budget is tight (2 GB). Check it first, read-only:
+The server has 4 GB; FileHolder's memory limits add up to about 2.3 GB. Check what's actually free first, read-only:
 
 ```bash
 free -m

@@ -349,7 +349,7 @@ Setting a default snackbar duration in `app.config.ts` imported `@angular/materi
 
 ## Deployment: one container behind FileHolder's Caddy, database in Azure SQL
 
-The server (2 GB RAM) already runs FileHolder, whose Caddy owns ports 80/443. QuickKsef joins FileHolder's Docker network as one container and Caddy gets a second site, `quickksef.fileholder.app`. The API serves the built Angular app itself (static files from `wwwroot`, `index.html` for app routes), so no extra nginx: it uses about 130 MiB. SQL Server can't run next to FileHolder (it needs 2 GB alone), so the database is Azure SQL serverless on the free offer. Details: `docs/deployment.md`.
+The server (4 GB RAM) already runs FileHolder, whose Caddy owns ports 80/443. QuickKsef joins FileHolder's Docker network as one container and Caddy gets a second site, `quickksef.fileholder.app`. The API serves the built Angular app itself (static files from `wwwroot`, `index.html` for app routes), so no extra nginx: it uses about 130 MiB. SQL Server doesn't fit next to FileHolder (it wants 2 GB alone, and FileHolder's limits add up to about 2.3 GB), so the database is Azure SQL serverless on the free offer. Details: `docs/deployment.md`.
 
 ## The database must be allowed to sleep
 
