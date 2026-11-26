@@ -1,0 +1,18 @@
+# Only what the Dockerfile needs; keeps local secrets, build output and dependencies out of the build context.
+**/bin/
+**/obj/
+**/node_modules/
+web/dist/
+web/.angular/
+tests/
+.git/
+.github/
+.vs/
+.vscode/
+.env
+.env.*
+!.env.prod.example
+*.docx
+*.odt
+*.md
+!README.md

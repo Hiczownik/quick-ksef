@@ -346,3 +346,29 @@ After "Send to KSeF" the invoice page asks the API again every 2 seconds while t
 ## A 160 kB lesson in the initial bundle
 
 Setting a default snackbar duration in `app.config.ts` imported `@angular/material/snack-bar` there, and everything imported in that file is part of the first download, even on the login page: 503 kB instead of 344 kB. A small `Notifier` service used only by the (lazy-loaded) pages moves that code out of the first download. Angular's budget warning (500 kB) caught it.
+
+## Deployment: one container behind FileHolder's Caddy, database in Azure SQL
+
+The server (4 GB RAM) already runs FileHolder, whose Caddy owns ports 80/443. QuickKsef joins FileHolder's Docker network as one container and Caddy gets a second site, `quickksef.fileholder.app`. The API serves the built Angular app itself (static files from `wwwroot`, `index.html` for app routes), so no extra nginx: it uses about 130 MiB. SQL Server doesn't fit next to FileHolder (it wants 2 GB alone, and FileHolder's limits add up to about 2.3 GB), so the database is Azure SQL serverless on the free offer. Details: `docs/deployment.md`.
+
+## The database must be allowed to sleep
+
+The free offer's 100,000 vCore-seconds a month last only if the database pauses when idle. Anything that touches it regularly keeps it awake and uses up the month in days. So in production:
+
+- **Hangfire keeps its queue in memory** (`BackgroundJobs:Storage = InMemory`); its SQL storage polls every second. What must survive a restart is the invoice's KSeF state, which is in the database: `ResumeKsefWorkHandler` re-queues sending, status checks and UPO downloads from those states when the app starts.
+- **`/health` doesn't touch the database**; `/health/ready` does. The container's health check and any uptime monitor use `/health`.
+- **Startup doesn't wait for the database.** Testing the production image with an unreachable database showed Kestrel listening only after **100 seconds**: Data Protection's startup warm-up read its keys from the database synchronously, with EF's retries. With a sleeping database that would fail the health check and roll every deploy back. The warm-up is removed (keys load on first use, which needs the database anyway), the re-queue waits for `ApplicationStarted`, and now the app listens after 2 seconds. A test checks the warm-up stays removed.
+
+## Bugs found only by running the production image
+
+- **Every JavaScript and CSS file was answered with `index.html`**: the app's catch-all route also matched file paths, and without an explicit `UseRouting()` routing ran before the static files. Development and the tests have no `wwwroot`, so they couldn't see it. Fixed with the `nonfile` route constraint and `UseRouting()` after `UseStaticFiles()`; a test with a stand-in `wwwroot` fails on the old code.
+- **The migration bundle couldn't start** on the read-only container filesystem (it unpacks itself into the home directory): `DOTNET_BUNDLE_EXTRACT_BASE_DIR=/tmp`.
+- **Angular's critical-CSS inlining** loads the stylesheet with an `onload=""` handler, which the Content Security Policy (`script-src 'self'`) blocks; it's turned off.
+
+## Security headers and the reverse proxy
+
+The app sets `Content-Security-Policy` (only its own scripts; inline styles allowed for Angular Material; Google Fonts), `X-Frame-Options: DENY`, `X-Content-Type-Options`, `Referrer-Policy`. Caddy terminates HTTPS and adds HSTS. `X-Forwarded-For`/`-Proto` are trusted only from Caddy's fixed address, so the per-IP rate limits see real clients and nobody can fake their address.
+
+## Migrations run before the new version starts
+
+`scripts/deploy.ps1` runs the EF Core migration bundle from the new image against the production database, then switches versions and waits for the health check; if the new version isn't healthy, it switches back. Migrations are additive, so the previous version keeps working on the migrated schema. No migrations at application startup (decided in week 1).

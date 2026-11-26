@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Options;
 using QuickKsef.Application.Auth;
@@ -38,8 +39,10 @@ public static class DependencyInjection
                 sql.EnableRetryOnFailure()));
         services.AddScoped<IApplicationDbContext>(sp => sp.GetRequiredService<QuickKsefDbContext>());
 
+        // Tagged "ready": only /health/ready asks the database, so a plain liveness check (/health)
+        // doesn't wake up a serverless database that's paused to stay within its free limits.
         services.AddHealthChecks()
-            .AddDbContextCheck<QuickKsefDbContext>("database");
+            .AddDbContextCheck<QuickKsefDbContext>("database", tags: [HealthTags.Ready]);
 
         services.AddSingleton(TimeProvider.System);
 
@@ -66,6 +69,26 @@ public static class DependencyInjection
         services.AddSingleton<ISecretProtector, DataProtectionSecretProtector>();
     }
 
+    /// <summary>
+    /// Data Protection warms up its key ring when the app starts (a hosted service), reading the keys from the
+    /// database synchronously. With a paused serverless database that blocked startup until the database woke up
+    /// (Kestrel listened only after ~100 s in a test), so the container's health check failed and a deploy would
+    /// roll back. Without the warm-up the keys load on first use, in a request that needs the database anyway.
+    /// </summary>
+    /// <remarks>
+    /// Call it after every other registration: AddAuthentication and AddIdentityCore call AddDataProtection
+    /// themselves and would add the warm-up back.
+    /// </remarks>
+    public static IServiceCollection RemoveDataProtectionStartupWarmUp(this IServiceCollection services)
+    {
+        var warmUps = services
+            .Where(service => service.ServiceType == typeof(IHostedService)
+                && service.ImplementationType?.Name == "DataProtectionHostedService")
+            .ToList();
+        warmUps.ForEach(service => services.Remove(service));
+        return services;
+    }
+
     private static void AddBackgroundJobs(IServiceCollection services, IConfiguration configuration, string connectionString)
     {
         if (!configuration.GetValue("BackgroundJobs:Enabled", true))
@@ -74,17 +97,37 @@ public static class DependencyInjection
             return;
         }
 
-        services.AddHangfire(hangfire => hangfire
-            .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
-            .UseSimpleAssemblyNameTypeSerializer()
-            .UseRecommendedSerializerSettings()
-            .UseSqlServerStorage(connectionString, new SqlServerStorageOptions
+        var storage = configuration.GetValue("BackgroundJobs:Storage", JobStorageKind.SqlServer);
+        services.AddHangfire(hangfire =>
+        {
+            hangfire
+                .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
+                .UseSimpleAssemblyNameTypeSerializer()
+                .UseRecommendedSerializerSettings();
+
+            if (storage == JobStorageKind.InMemory)
+            {
+                // Production on a serverless database (docs/deployment.md): Hangfire's SQL storage polls every
+                // second and would keep the database awake, using up its free monthly compute in days. The queue
+                // lives in memory instead; what must survive a restart is the invoice's KSeF state in the database,
+                // and ResumeKsefWorkHandler re-queues the work from it at startup.
+                hangfire.UseInMemoryStorage();
+                return;
+            }
+
+            hangfire.UseSqlServerStorage(connectionString, new SqlServerStorageOptions
             {
                 SqlClientFactory = Microsoft.Data.SqlClient.SqlClientFactory.Instance,
                 // Hangfire creates and upgrades its own tables (schema "HangFire"), separate from EF migrations.
                 PrepareSchemaIfNecessary = true,
                 QueuePollInterval = TimeSpan.Zero,
-            }));
+            });
+        });
+
+        if (storage == JobStorageKind.InMemory)
+        {
+            services.AddHostedService<ResumeKsefWorkOnStartup>();
+        }
 
         services.AddHangfireServer(server =>
         {
