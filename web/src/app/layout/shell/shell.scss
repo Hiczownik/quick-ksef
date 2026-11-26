@@ -38,8 +38,14 @@
   padding: 24px 16px;
 }
 
+// On a phone the nav shows icons only (with aria-labels), and the email is hidden, so the bar fits.
 @media (max-width: 600px) {
-  .user {
+  .user,
+  .label {
     display: none;
+  }
+
+  .brand {
+    margin-right: 0;
   }
 }

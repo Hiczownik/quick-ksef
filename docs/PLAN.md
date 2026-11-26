@@ -62,7 +62,7 @@ web/                         Angular app
 
 ### Week 3: Angular frontend
 - [x] Login and registration, app layout
-- [ ] Company profile, contractors
+- [x] Company profile, contractors with VAT register lookup
 - [ ] Invoice form with dynamic line items and live totals
 - [ ] Invoice list, PDF download
 - [ ] Milestone: works end-to-end, added to CV as "in progress"

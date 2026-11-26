@@ -1,0 +1,80 @@
+<h1>{{ id() ? 'Edit contractor' : 'Add contractor' }}</h1>
+
+<mat-card appearance="outlined">
+  @if (loading() || saving()) {
+    <mat-progress-bar mode="indeterminate" />
+  }
+  <mat-card-content>
+    <form [formGroup]="form" (ngSubmit)="save()" novalidate>
+      @for (error of errors(); track error) {
+        <p class="form-error" role="alert">{{ error }}</p>
+      }
+
+      <div class="row">
+        <mat-form-field class="grow">
+          <mat-label>NIP</mat-label>
+          <input
+            matInput
+            formControlName="nip"
+            inputmode="numeric"
+            placeholder="768-000-24-66"
+            (keydown.enter)="$event.preventDefault(); lookup()"
+          />
+          <mat-hint>Type the NIP and fill in the rest from the VAT register.</mat-hint>
+          <mat-error>{{ errorMessage(form.controls.nip) }}</mat-error>
+        </mat-form-field>
+
+        <button
+          class="lookup"
+          mat-stroked-button
+          type="button"
+          (click)="lookup()"
+          [disabled]="lookingUp() || form.disabled"
+          matTooltip="Look up in the Ministry of Finance VAT register (Biała lista)"
+        >
+          @if (lookingUp()) {
+            <mat-spinner diameter="18" />
+          } @else {
+            <mat-icon>travel_explore</mat-icon>
+          }
+          Fill in from register
+        </button>
+      </div>
+
+      @if (lookupMessage(); as message) {
+        <p class="lookup-message" [class]="message.tone" role="status">{{ message.text }}</p>
+      }
+
+      <mat-form-field class="wide">
+        <mat-label>Name</mat-label>
+        <input matInput formControlName="name" />
+        <mat-error>{{ errorMessage(form.controls.name) }}</mat-error>
+      </mat-form-field>
+
+      <mat-form-field class="wide">
+        <mat-label>Street and number</mat-label>
+        <input matInput formControlName="street" />
+        <mat-error>{{ errorMessage(form.controls.street) }}</mat-error>
+      </mat-form-field>
+
+      <div class="row">
+        <mat-form-field class="postal-code">
+          <mat-label>Postal code</mat-label>
+          <input matInput formControlName="postalCode" placeholder="00-000" />
+          <mat-error>{{ errorMessage(form.controls.postalCode) }}</mat-error>
+        </mat-form-field>
+
+        <mat-form-field class="grow">
+          <mat-label>City</mat-label>
+          <input matInput formControlName="city" />
+          <mat-error>{{ errorMessage(form.controls.city) }}</mat-error>
+        </mat-form-field>
+      </div>
+
+      <div class="actions">
+        <a mat-button routerLink="/contractors">Cancel</a>
+        <button mat-flat-button type="submit" [disabled]="saving() || form.disabled">Save</button>
+      </div>
+    </form>
+  </mat-card-content>
+</mat-card>

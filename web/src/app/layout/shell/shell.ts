@@ -5,6 +5,18 @@ import { MatToolbarModule } from '@angular/material/toolbar';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 
+interface NavLink {
+  readonly path: string;
+  readonly label: string;
+  /** Material Symbols icon name. */
+  readonly icon: string;
+}
+
+const NAV_LINKS: readonly NavLink[] = [
+  { path: '/contractors', label: 'Contractors', icon: 'groups' },
+  { path: '/company', label: 'Company', icon: 'storefront' },
+];
+
 /** The frame around every page of a logged-in user: top bar with navigation and logout. */
 @Component({
   selector: 'app-shell',
@@ -25,6 +37,7 @@ export class Shell {
   private readonly router = inject(Router);
 
   protected readonly user = this.auth.currentUser;
+  protected readonly links = NAV_LINKS;
 
   protected async logout(): Promise<void> {
     try {

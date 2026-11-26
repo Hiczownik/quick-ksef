@@ -105,4 +105,18 @@ describe('applyServerErrors', () => {
   it('returns the title when the error is not about fields', () => {
     expect(applyServerErrors(form(), problem({}))).toEqual(['Invalid data.']);
   });
+
+  it('puts an error code on the field it was mapped to', () => {
+    const target = form();
+    const duplicate: ProblemDetails = {
+      title: 'Email taken.',
+      code: 'Auth.DuplicateEmail',
+      errors: {},
+    };
+
+    const unmatched = applyServerErrors(target, duplicate, { 'Auth.DuplicateEmail': 'email' });
+
+    expect(target.get('email')?.getError(SERVER_ERROR)).toBe('Email taken.');
+    expect(unmatched).toEqual([]);
+  });
 });

@@ -1,0 +1,93 @@
+import { AbstractControl, ValidationErrors, ValidatorFn } from '@angular/forms';
+
+/**
+ * Client-side copies of the backend's value object rules (Nip, BankAccountNumber, Address).
+ * They give instant feedback while typing; the API still validates everything and stays the source of truth.
+ * Empty values pass: "required" is a separate validator.
+ */
+
+export const NIP_LENGTH = 10;
+export const BANK_ACCOUNT_LENGTH = 26;
+
+/** Official NIP checksum weights for digits 1–9, usually written as "6 5 7 2 3 4 5 6 7". */
+const NIP_WEIGHTS: readonly number[] = Array.from('657234567', Number);
+const NIP_CHECKSUM_MODULUS = 11;
+const COUNTRY_PREFIX = 'PL';
+/** "PL" as IBAN digits (P = 25, L = 21), appended when checking an account number. */
+const PL_IBAN_DIGITS = '2521';
+const IBAN_MODULUS = 97n;
+const IBAN_VALID_REMAINDER = 1n;
+const CHECK_DIGITS_LENGTH = 2;
+
+// Every character that is not a digit: "PL 526-025-02-74" → "5260250274" after removing them; "123" is unchanged.
+// https://regex101.com/?flavor=javascript&regex=%5CD&flags=g&testString=PL%20526-025-02-74%0A123
+const NON_DIGITS = /\D/g;
+
+// Postal code "00-000": matches "00-850"; rejects "00850" and "0-850".
+// https://regex101.com/?flavor=javascript&regex=%5E%5Cd%7B2%7D-%5Cd%7B3%7D%24&flags=gm&testString=00-850%0A00850%0A0-850
+const POSTAL_CODE = /^\d{2}-\d{3}$/;
+
+const withoutCountryPrefix = (value: string): string => {
+  const trimmed = value.trim();
+  return trimmed.toUpperCase().startsWith(COUNTRY_PREFIX)
+    ? trimmed.slice(COUNTRY_PREFIX.length)
+    : trimmed;
+};
+
+/** The digits of a NIP or account number as people type it: "PL 526-025-02-74" → "5260250274". */
+export const digitsOnly = (value: string): string =>
+  withoutCountryPrefix(value).replace(NON_DIGITS, '');
+
+/** True when the text contains something other than digits, spaces, dashes and the PL prefix. */
+const hasForeignCharacters = (value: string): boolean => {
+  const separatorsRemoved = withoutCountryPrefix(value).replaceAll(' ', '').replaceAll('-', '');
+  return separatorsRemoved.length !== digitsOnly(value).length;
+};
+
+export function isValidNip(value: string): boolean {
+  const digits = digitsOnly(value);
+  if (digits.length !== NIP_LENGTH || hasForeignCharacters(value)) {
+    return false;
+  }
+
+  const sum = NIP_WEIGHTS.reduce(
+    (total, weight, index) => total + weight * Number(digits[index]),
+    0,
+  );
+  const checksum = sum % NIP_CHECKSUM_MODULUS;
+  return checksum === Number(digits[NIP_LENGTH - 1]);
+}
+
+/** IBAN mod-97 check for a Polish account: the 2 check digits move behind the number and "PL". */
+export function isValidBankAccount(value: string): boolean {
+  const digits = digitsOnly(value);
+  if (digits.length !== BANK_ACCOUNT_LENGTH || hasForeignCharacters(value)) {
+    return false;
+  }
+
+  const rearranged =
+    digits.slice(CHECK_DIGITS_LENGTH) + PL_IBAN_DIGITS + digits.slice(0, CHECK_DIGITS_LENGTH);
+  return BigInt(rearranged) % IBAN_MODULUS === IBAN_VALID_REMAINDER;
+}
+
+const textValidator =
+  (errorKey: string, isValid: (value: string) => boolean): ValidatorFn =>
+  (control: AbstractControl): ValidationErrors | null => {
+    const value: unknown = control.value;
+    if (typeof value !== 'string' || !value.trim()) {
+      return null;
+    }
+    return isValid(value) ? null : { [errorKey]: true };
+  };
+
+export const PolishErrors = {
+  nip: 'nip',
+  postalCode: 'postalCode',
+  bankAccount: 'bankAccount',
+} as const;
+
+export const nipValidator = textValidator(PolishErrors.nip, isValidNip);
+export const postalCodeValidator = textValidator(PolishErrors.postalCode, (value) =>
+  POSTAL_CODE.test(value.trim()),
+);
+export const bankAccountValidator = textValidator(PolishErrors.bankAccount, isValidBankAccount);

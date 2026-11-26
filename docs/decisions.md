@@ -204,3 +204,17 @@ The Angular dev server forwards `/api` to the API (`proxy.conf.json`). In produc
 ## API errors in forms
 
 `toProblemDetails` reads any HTTP error into one shape, checking the body field by field: errors can also come from a proxy or the network, not only from our API. `applyServerErrors` puts the API's field messages on the matching form controls (`lines[0].name` → `lines.0.name`, `Email` → `email`); messages that match no control are shown above the form. Responses without a body get a readable message (offline, 429 from the rate limiter, 503).
+
+## Validation in the browser mirrors the domain rules
+
+The NIP checksum, the IBAN mod-97 check of a bank account and the postal code format are checked while typing (`shared/forms/polish-validators.ts`), with the same test examples as the backend's unit tests. They only give faster feedback: the API validates everything again and is the source of truth. All validation texts live in one place (`error-message.ts`), so every form says the same thing for the same problem.
+
+## The VAT register lookup only fills in the form
+
+"Fill in from register" (or Enter in the NIP field) calls `/api/contractors/lookup` and fills the form; the user checks the data and saves. The result says whether the business is an active VAT payer, exempt, or has an unusual status, and warns when the register's one-line address couldn't be split into fields. A NIP that isn't in the register isn't an error: the user is asked to type the data by hand.
+
+Errors with a code but no field (409 `Contractor.DuplicateNip`) are mapped to the field they concern, so the message appears under the NIP.
+
+## List search
+
+The contractor search waits 300 ms after the last keystroke before calling the API. Each request gets a number, and a response is only shown if it belongs to the newest request, so a slow response to an older search can't replace the results of a newer one.
