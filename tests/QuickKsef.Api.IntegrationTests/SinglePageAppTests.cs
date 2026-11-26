@@ -33,7 +33,11 @@ public sealed class SinglePageAppFactory : WebApplicationFactory<Program>
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
-        Directory.Delete(_webRoot, recursive: true);
+        // WebApplicationFactory can dispose twice (sync and async): the second time the folder is already gone.
+        if (Directory.Exists(_webRoot))
+        {
+            Directory.Delete(_webRoot, recursive: true);
+        }
     }
 }
 
