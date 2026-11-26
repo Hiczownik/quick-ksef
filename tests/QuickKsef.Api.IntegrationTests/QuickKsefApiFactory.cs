@@ -60,7 +60,18 @@ public sealed class QuickKsefApiFactory : WebApplicationFactory<Program>, IAsync
         return client;
     }
 
+    /// <summary>Registers a fresh user and returns their id, for tests that write to the database directly.</summary>
+    public async Task<Guid> CreateUserAsync()
+    {
+        var response = await CreateApiClient().PostAsJsonAsync(
+            "/api/auth/register", new { email = $"user-{Guid.NewGuid():N}@example.com", password = "Correct-horse-1" });
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<RegisteredResponse>())!.Id;
+    }
+
     private sealed record LoginResponse(string AccessToken);
+
+    private sealed record RegisteredResponse(Guid Id);
 
     public async Task InitializeAsync()
     {

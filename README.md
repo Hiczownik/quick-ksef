@@ -40,6 +40,10 @@ npm start                     # http://localhost:4200
 
 The dev server forwards `/api` to the API at `https://localhost:7139` (`web/proxy.conf.json`), so the browser sees one origin: no CORS setup, and the `SameSite=Strict` refresh cookie works.
 
+## Deployment
+
+One Docker image (API + Angular app) behind FileHolder's Caddy, database in Azure SQL (serverless, free tier): see [docs/deployment.md](docs/deployment.md).
+
 ## Tests
 
 ```bash

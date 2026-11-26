@@ -82,7 +82,9 @@ web/                         Angular app
 - [ ] Foreign-currency invoices (NBP rates)
 - [ ] Dashboard: revenue per month, unpaid and overdue invoices
 - [ ] Correction invoices (if time allows)
-- [ ] Deployment (incl. forwarded headers for rate limiting behind the proxy), README with screenshots and architecture diagram
+- [x] Deployment setup: Docker image, compose behind FileHolder's Caddy, deploy script, Azure SQL free tier (docs/deployment.md)
+- [ ] First deployment to quickksef.fileholder.app (Azure account, DNS, FileHolder Caddy, server .env)
+- [ ] README with screenshots and architecture diagram
 
 ## Out of scope
 
