@@ -242,3 +242,38 @@ The PDF endpoint needs the access token in the `Authorization` header, and the t
 ## Component tests use Material's test harnesses
 
 Dropdowns (`mat-select`) are operated in tests through `MatSelectHarness`: open, click an option, like a user. The tests don't reach into component internals, so they keep working when the implementation changes.
+
+## KSeF: what the official documentation says (checked 26.11.2026)
+
+Source: the Ministry of Finance's integrator guide, github.com/CIRFMF/ksef-api (API version 2.10.1).
+
+- **Environments:** TEST `https://api-test.ksef.mf.gov.pl/v2`, DEMO (pre-production) and PROD. Only TEST accepts self-signed certificates, and its data is shared between all integrators, so tests must use random NIPs.
+- **Authentication** gives a short-lived `accessToken` (JWT) and a `refreshToken` (up to 7 days): challenge → signed XAdES request **or** a KSeF token encrypted with the Ministry's public key (RSA-OAEP, SHA-256) → poll the status → redeem the tokens.
+- **Sending an invoice (interactive session):** a new AES-256 key per session, encrypted with the Ministry's public key; the invoice is encrypted with AES-256-CBC (PKCS#7) and sent with SHA-256 hashes of the plain and the encrypted file; closing the session starts the UPO (official confirmation of receipt).
+- **Processing is asynchronous:** an invoice is first accepted (status 100), then gets its KSeF number (200) or an error (e.g. 440 duplicate, 450 semantic error). The app has to poll.
+- **Duplicates** are detected across the whole system by seller NIP + invoice type + number.
+- The withdrawal of `authenticationMethod` announced for 16.11.2026 did not happen; the old status endpoint stays supported until 15.06.2027, its replacement `GET /auth/rev2/{referenceNumber}` exists only on TEST so far.
+
+## FA(3) XML is built by hand and validated against the official schema
+
+`Fa3InvoiceWriter` maps an issued invoice to FA(3) with LINQ to XML. The official XSD files (MIT license, Ministry of Finance) are embedded in the Infrastructure assembly, and **every generated XML is validated before it leaves the app**: an invalid file is a bug in the mapping, so it throws instead of being sent.
+
+- The schema imports its base types from `http://crd.gov.pl/…`; a custom `XmlResolver` serves those files from the embedded copies, so validation never uses the network.
+- Validation warnings count as errors. Otherwise an XML in the wrong namespace would be skipped silently instead of failing.
+- Tests check the values in the right fields, that two swapped elements are rejected (the validator really checks the structure), and that the Ministry's own sample invoice passes.
+- UTF-8 without a byte order mark, amounts with a dot and 2 decimals: KSeF rejects other encodings.
+
+Mapping choices:
+
+| Our rate | `P_12` | Totals |
+|---|---|---|
+| 23 / 8 / 5 | `23` / `8` / `5` | `P_13_1..3` + `P_14_1..3` |
+| 0 | `0 KR` (domestic 0%) | `P_13_6_1` |
+| zw | `zw`, with the legal basis in `P_19A` | `P_13_7` |
+| np | `np I` (supply outside Poland) | `P_13_8` |
+
+- The sale date (`P_6`) is written only when it differs from the issue date, as the VAT act requires.
+- The buyer's `JST` and `GV` flags (local government unit, VAT group member) are required in FA(3); both are "no".
+- Not supported yet: `np II` (services under art. 100), reverse charge, mandatory split payment (`P_18A` is always "no"), foreign currencies.
+
+`GET /api/invoices/{id}/xml` returns the XML of an issued invoice, so it can be inspected before the KSeF integration sends it.

@@ -18,6 +18,18 @@
         <mat-icon>picture_as_pdf</mat-icon>
         {{ isDraft() ? 'Preview PDF' : 'Download PDF' }}
       </button>
+      @if (!isDraft()) {
+        <button
+          mat-stroked-button
+          type="button"
+          (click)="downloadXml()"
+          [disabled]="busy()"
+          title="The structured FA(3) invoice that is sent to KSeF"
+        >
+          <mat-icon>code</mat-icon>
+          XML (KSeF)
+        </button>
+      }
       @if (isDraft()) {
         <a mat-stroked-button [routerLink]="['/invoices', inv.id, 'edit']">
           <mat-icon>edit</mat-icon>

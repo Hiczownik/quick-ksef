@@ -166,6 +166,11 @@ public static class InvoiceErrors
         "An issued invoice can't be changed or deleted. Fix mistakes with a correction invoice.",
         ErrorType.Conflict);
 
+    public static readonly Error NotIssued = new(
+        "Invoice.NotIssued",
+        "The invoice is still a draft. Issue it first: KSeF only accepts invoices with a number and an issue date.",
+        ErrorType.Conflict);
+
     public static readonly Error ChangedByAnotherRequest = new(
         "Invoice.Changed",
         "The invoice was changed in the meantime, e.g. in another tab. Reload it and try again.",

@@ -7,6 +7,7 @@ using QuickKsef.Application.Auth;
 using QuickKsef.Application.Common;
 using QuickKsef.Application.Contractors;
 using QuickKsef.Application.Invoices;
+using QuickKsef.Infrastructure.Ksef.Fa3;
 using QuickKsef.Infrastructure.Pdf;
 using QuickKsef.Infrastructure.Identity;
 using QuickKsef.Infrastructure.Persistence;
@@ -39,6 +40,7 @@ public static class DependencyInjection
         // Free Community license: for individuals, open source and companies under $1M annual revenue.
         QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
         services.AddSingleton<IInvoicePdfGenerator, InvoicePdfGenerator>();
+        services.AddSingleton<IInvoiceXmlWriter, Fa3InvoiceWriter>();
 
         return services;
     }

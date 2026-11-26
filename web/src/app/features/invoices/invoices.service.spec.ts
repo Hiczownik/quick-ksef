@@ -1,4 +1,4 @@
-import { fileNameFrom } from './invoices.service';
+import { DownloadFormat, fileNameFrom } from './invoices.service';
 
 describe('fileNameFrom', () => {
   it.each([
@@ -10,6 +10,6 @@ describe('fileNameFrom', () => {
     { header: 'attachment', name: 'invoice.pdf' },
     { header: null, name: 'invoice.pdf' },
   ])('reads "$name" from $header', ({ header, name }) => {
-    expect(fileNameFrom(header)).toBe(name);
+    expect(fileNameFrom(header, DownloadFormat.Pdf)).toBe(name);
   });
 });

@@ -99,15 +99,20 @@ export interface DownloadedFile {
 }
 
 const INVOICES_API = '/api/invoices';
-const FALLBACK_PDF_NAME = 'invoice.pdf';
+const FALLBACK_FILE_NAME = 'invoice';
+
+/** Downloadable formats of an invoice; each value is also the endpoint path and the file extension. */
+export const DownloadFormat = { Pdf: 'pdf', Xml: 'xml' } as const;
+export type DownloadFormat = (typeof DownloadFormat)[keyof typeof DownloadFormat];
 
 // The plain file name in a Content-Disposition header.
 // Matches 'attachment; filename=FV_2026_11_001.pdf; filename*=…' → "FV_2026_11_001.pdf"; also 'filename="a b.pdf"' → "a b.pdf".
 // https://regex101.com/?flavor=javascript&regex=filename%3D%22%3F(%5B%5E%22%3B%5D%2B)%22%3F&flags=gm&testString=attachment%3B%20filename%3DFV_2026_11_001.pdf%3B%20filename*%3DUTF-8%27%27FV_2026_11_001.pdf%0Aattachment%3B%20filename%3D%22a%20b.pdf%22
 const FILE_NAME = /filename="?([^";]+)"?/;
 
-export function fileNameFrom(contentDisposition: string | null): string {
-  return contentDisposition?.match(FILE_NAME)?.[1]?.trim() || FALLBACK_PDF_NAME;
+/** The file name the API sent, or "invoice.pdf" / "invoice.xml" when the header has none. */
+export function fileNameFrom(contentDisposition: string | null, format: DownloadFormat): string {
+  return contentDisposition?.match(FILE_NAME)?.[1]?.trim() || `${FALLBACK_FILE_NAME}.${format}`;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -147,20 +152,32 @@ export class InvoicesService {
     return firstValueFrom(this.http.post<Invoice>(`${INVOICES_API}/${id}/issue`, null));
   }
 
+  downloadPdf(id: string): Promise<DownloadedFile> {
+    return this.download(id, DownloadFormat.Pdf);
+  }
+
+  /** The issued invoice as FA(3) XML, the structured format KSeF accepts. */
+  downloadXml(id: string): Promise<DownloadedFile> {
+    return this.download(id, DownloadFormat.Xml);
+  }
+
   /**
-   * The PDF as a file. It's fetched through HttpClient, not opened as a plain link, because the API needs
-   * the access token in the Authorization header and the token is never in a cookie.
+   * Files are fetched through HttpClient, not opened as a plain link, because the API needs the access
+   * token in the Authorization header and the token is never in a cookie.
    */
-  async downloadPdf(id: string): Promise<DownloadedFile> {
+  private async download(id: string, format: DownloadFormat): Promise<DownloadedFile> {
     const response = await firstValueFrom(
-      this.http.get(`${INVOICES_API}/${id}/pdf`, { observe: 'response', responseType: 'blob' }),
+      this.http.get(`${INVOICES_API}/${id}/${format}`, {
+        observe: 'response',
+        responseType: 'blob',
+      }),
     );
     if (!response.body) {
-      throw new Error('The PDF response was empty.');
+      throw new Error(`The ${format} response was empty.`);
     }
     return {
       content: response.body,
-      fileName: fileNameFrom(response.headers.get('Content-Disposition')),
+      fileName: fileNameFrom(response.headers.get('Content-Disposition'), format),
     };
   }
 }

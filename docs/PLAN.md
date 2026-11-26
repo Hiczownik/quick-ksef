@@ -69,11 +69,13 @@ web/                         Angular app
 - [ ] Add to CV as "in progress"
 
 ### Week 4: KSeF integration
-- [ ] Check the current official KSeF 2.0 documentation first
-- [ ] Generate FA(3) XML, validate against the official XSD
-- [ ] Own thin KSeF client: authentication (XAdES), session, encrypted send
-- [ ] Hangfire job checks status; store KSeF number and UPO
+- [x] Check the current official KSeF 2.0 documentation first (CIRFMF/ksef-api, API 2.10.1)
+- [x] Generate FA(3) XML, validate against the official XSD
+- [ ] Own thin KSeF client: authentication with a KSeF token (RSA-OAEP), encrypted session (AES-256-CBC), send, status, UPO
+- [ ] TEST environment: self-signed XAdES login to create a KSeF token for a random test NIP
 - [ ] `IKsefClient` with a fake implementation for local work and tests
+- [ ] Hangfire job sends the invoice and checks its status; store KSeF number and UPO
+- [ ] UI: connect to KSeF, send an issued invoice, show its KSeF status
 
 ### Week 5: finishing
 - [ ] Foreign-currency invoices (NBP rates)
