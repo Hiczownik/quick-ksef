@@ -1,0 +1,7 @@
+# Same line endings (LF) on every OS, so formatters and diffs agree between Windows and the Linux CI.
+* text=auto eol=lf
+
+# Windows-only scripts keep CRLF.
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf

@@ -78,18 +78,36 @@ export function toControlPath(field: string): string {
     .join('.');
 }
 
+function showOnControl(control: AbstractControl, message: string): void {
+  control.setErrors({ ...control.errors, [SERVER_ERROR]: message });
+  control.markAsTouched();
+}
+
 /**
  * Shows the API's field errors on the matching form controls (as the "server" error) and returns
  * the messages that don't belong to any control, to show above the form.
+ *
+ * @param fieldByCode Errors that concern one field but come without field details, e.g. a 409
+ *   "Contractor.DuplicateNip" → "nip", so the message appears under that field.
  */
-export function applyServerErrors(form: FormGroup, problem: ProblemDetails): readonly string[] {
+export function applyServerErrors(
+  form: FormGroup,
+  problem: ProblemDetails,
+  fieldByCode: Readonly<Record<string, string>> = {},
+): readonly string[] {
+  const codeField = problem.code ? fieldByCode[problem.code] : undefined;
+  const codeControl = codeField ? form.get(codeField) : null;
+  if (codeControl) {
+    showOnControl(codeControl, problem.title);
+    return [];
+  }
+
   const unmatched = Object.entries(problem.errors).flatMap(([field, messages]) => {
     const control: AbstractControl | null = form.get(toControlPath(field));
     if (!control) {
       return messages;
     }
-    control.setErrors({ ...control.errors, [SERVER_ERROR]: messages.join(' ') });
-    control.markAsTouched();
+    showOnControl(control, messages.join(' '));
     return [];
   });
 

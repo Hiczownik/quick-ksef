@@ -1,0 +1,88 @@
+<h1>Company profile</h1>
+
+@if (loading()) {
+  <mat-progress-bar mode="indeterminate" />
+} @else {
+  @if (!exists()) {
+    <p class="notice" role="status">
+      Fill in your company details first. They are printed as the seller on every invoice.
+    </p>
+  }
+
+  <mat-card appearance="outlined">
+    @if (saving()) {
+      <mat-progress-bar mode="indeterminate" />
+    }
+    <mat-card-content>
+      <form [formGroup]="form" (ngSubmit)="save()" novalidate>
+        @for (error of errors(); track error) {
+          <p class="form-error" role="alert">{{ error }}</p>
+        }
+
+        <mat-form-field class="wide">
+          <mat-label>Company name</mat-label>
+          <input matInput formControlName="name" autocomplete="organization" />
+          <mat-error>{{ errorMessage(form.controls.name) }}</mat-error>
+        </mat-form-field>
+
+        <mat-form-field>
+          <mat-label>NIP</mat-label>
+          <input matInput formControlName="nip" inputmode="numeric" placeholder="526-025-02-74" />
+          <mat-error>{{ errorMessage(form.controls.nip) }}</mat-error>
+        </mat-form-field>
+
+        <mat-form-field class="wide">
+          <mat-label>Street and number</mat-label>
+          <input
+            matInput
+            formControlName="street"
+            autocomplete="street-address"
+            placeholder="ul. Prosta 12/4"
+          />
+          <mat-error>{{ errorMessage(form.controls.street) }}</mat-error>
+        </mat-form-field>
+
+        <div class="row">
+          <mat-form-field class="postal-code">
+            <mat-label>Postal code</mat-label>
+            <input
+              matInput
+              formControlName="postalCode"
+              autocomplete="postal-code"
+              placeholder="00-850"
+            />
+            <mat-error>{{ errorMessage(form.controls.postalCode) }}</mat-error>
+          </mat-form-field>
+
+          <mat-form-field class="grow">
+            <mat-label>City</mat-label>
+            <input matInput formControlName="city" autocomplete="address-level2" />
+            <mat-error>{{ errorMessage(form.controls.city) }}</mat-error>
+          </mat-form-field>
+        </div>
+
+        <mat-form-field class="wide">
+          <mat-label>Bank account (optional)</mat-label>
+          <input
+            matInput
+            formControlName="bankAccount"
+            inputmode="numeric"
+            placeholder="61 1090 1014 0000 0712 1981 2874"
+          />
+          <mat-hint>Needed to get paid by bank transfer. Printed on invoices.</mat-hint>
+          <mat-error>{{ errorMessage(form.controls.bankAccount) }}</mat-error>
+        </mat-form-field>
+
+        <div class="actions">
+          <button
+            mat-flat-button
+            type="submit"
+            [disabled]="saving() || (exists() && form.pristine)"
+          >
+            Save
+          </button>
+        </div>
+      </form>
+    </mat-card-content>
+  </mat-card>
+}

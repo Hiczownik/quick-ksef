@@ -25,6 +25,29 @@ export const routes: Routes = [
         title: 'QuickKsef',
         loadComponent: async () => (await import('./features/home/home')).Home,
       },
+      {
+        path: 'company',
+        title: 'Company profile · QuickKsef',
+        loadComponent: async () => (await import('./features/company/company-page')).CompanyPage,
+      },
+      {
+        path: 'contractors',
+        title: 'Contractors · QuickKsef',
+        loadComponent: async () =>
+          (await import('./features/contractors/contractor-list/contractor-list')).ContractorList,
+      },
+      {
+        path: 'contractors/new',
+        title: 'Add contractor · QuickKsef',
+        loadComponent: async () =>
+          (await import('./features/contractors/contractor-form/contractor-form')).ContractorForm,
+      },
+      {
+        path: 'contractors/:id',
+        title: 'Edit contractor · QuickKsef',
+        loadComponent: async () =>
+          (await import('./features/contractors/contractor-form/contractor-form')).ContractorForm,
+      },
     ],
   },
   { path: '**', redirectTo: '' },

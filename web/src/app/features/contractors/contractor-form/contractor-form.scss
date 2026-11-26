@@ -1,0 +1,33 @@
+@use '../../../shared/forms/form-layout';
+
+.lookup {
+  // Lines the button up with the input, not with the hint below it.
+  margin-top: 4px;
+  height: 56px;
+}
+
+mat-spinner {
+  display: inline-block;
+  margin-right: 8px;
+}
+
+.lookup-message {
+  margin: 8px 0 12px;
+  padding: 12px 16px;
+  border-radius: 8px;
+
+  &.success {
+    background: var(--mat-sys-primary-container);
+    color: var(--mat-sys-on-primary-container);
+  }
+
+  &.warning {
+    background: var(--mat-sys-tertiary-container);
+    color: var(--mat-sys-on-tertiary-container);
+  }
+
+  &.info {
+    background: var(--mat-sys-surface-container-high);
+    color: var(--mat-sys-on-surface);
+  }
+}
