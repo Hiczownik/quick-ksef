@@ -119,6 +119,63 @@ tbody tr + tr td {
   }
 }
 
+// KSeF status: a colored panel; the color follows the tone (progress, success, error).
+.ksef {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--mat-sys-outline-variant);
+
+  h2 {
+    margin: 0 0 4px;
+    font: var(--mat-sys-title-small);
+  }
+
+  p {
+    margin: 0 0 4px;
+  }
+
+  &.success {
+    background: var(--mat-sys-primary-container);
+    color: var(--mat-sys-on-primary-container);
+  }
+
+  &.error {
+    background: var(--mat-sys-error-container);
+    color: var(--mat-sys-on-error-container);
+  }
+
+  &.progress {
+    background: var(--mat-sys-surface-container-high);
+  }
+}
+
+.ksef-number {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.label.inline {
+  display: inline;
+  margin-left: 8px;
+}
+
+.ksef-error {
+  font: var(--mat-sys-body-small);
+  overflow-wrap: anywhere;
+}
+
+.ksef-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .form-error {
   margin: 0;
   padding: 12px;

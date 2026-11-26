@@ -70,6 +70,28 @@ export function isValidNip(value: string): boolean {
   return checksum === Number(digits[NIP_LENGTH - 1]);
 }
 
+const DECIMAL_BASE = 10;
+const CHECK_DIGITS = 1;
+/** The first two digits are 1–9, so the tax office prefix never starts with 0 or ends in "00". */
+const NONZERO_LEADING_DIGITS = 2;
+const NONZERO_MIN = 1;
+
+/**
+ * A random valid NIP, for the shared KSeF TEST environment, where the documentation asks for random NIPs
+ * instead of real companies. Only for testing: it may belong to a real business.
+ */
+export function randomTestNip(random: () => number = Math.random): string {
+  const digit = (min: number): number => min + Math.floor(random() * (DECIMAL_BASE - min));
+  const body = Array.from({ length: NIP_LENGTH - CHECK_DIGITS }, (_, index) =>
+    digit(index < NONZERO_LEADING_DIGITS ? NONZERO_MIN : 0),
+  );
+  const checksum =
+    NIP_WEIGHTS.reduce((total, weight, index) => total + weight * (body[index] ?? 0), 0) %
+    NIP_CHECKSUM_MODULUS;
+  // A remainder of 10 can't be a check digit, so such numbers are never NIPs: draw again (1 in 11 times).
+  return checksum < DECIMAL_BASE ? [...body, checksum].join('') : randomTestNip(random);
+}
+
 /** IBAN mod-97 check for a Polish account: the 2 check digits move behind the number and "PL". */
 export function isValidBankAccount(value: string): boolean {
   const digits = digitsOnly(value);

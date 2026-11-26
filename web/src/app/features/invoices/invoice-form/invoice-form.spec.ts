@@ -12,6 +12,7 @@ import {
   Invoice,
   InvoicesService,
   InvoiceStatus,
+  KsefStatus,
   PaymentMethod,
   SaveInvoiceRequest,
 } from '../invoices.service';
@@ -82,6 +83,13 @@ const DRAFT: Invoice = {
   netTotal: LINE_NET,
   vatTotal: LINE_VAT,
   grossTotal: LINE_GROSS,
+  ksef: {
+    status: KsefStatus.NotSent,
+    ksefNumber: null,
+    acceptedAt: null,
+    error: null,
+    hasUpo: false,
+  },
 };
 
 const SUBMIT = 'button[type=submit]';

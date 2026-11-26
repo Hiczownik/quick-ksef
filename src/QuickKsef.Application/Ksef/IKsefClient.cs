@@ -18,6 +18,12 @@ public interface IKsefClient
     /// </summary>
     Task<string> CreateTestTokenAsync(Nip nip, CancellationToken cancellationToken);
 
+    /// <summary>Logs in with the credentials, to check them before they are saved. Throws when KSeF refuses them.</summary>
+    Task VerifyCredentialsAsync(KsefCredentials credentials, CancellationToken cancellationToken);
+
+    /// <summary>The environment the client talks to, shown to the user ("Test", "Production"…).</summary>
+    string EnvironmentName { get; }
+
     /// <summary>
     /// Sends one invoice (FA(3) XML) in its own interactive session and closes the session.
     /// KSeF processes it asynchronously: check the result with <see cref="GetInvoiceStatusAsync"/>.

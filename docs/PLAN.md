@@ -74,10 +74,11 @@ web/                         Angular app
 - [x] Own thin KSeF client: authentication with a KSeF token (RSA-OAEP), encrypted session (AES-256-CBC), send, status, UPO
 - [x] TEST environment: self-signed XAdES login to create a KSeF token for a random test NIP
 - [x] `IKsefClient` with a fake implementation for local work and tests
-- [ ] Hangfire job sends the invoice and checks its status; store KSeF number and UPO
-- [ ] UI: connect to KSeF, send an issued invoice, show its KSeF status
+- [x] Hangfire job sends the invoice and checks its status; store KSeF number and UPO
+- [x] UI: connect to KSeF, send an issued invoice, show its KSeF status
 
 ### Week 5: finishing
+- [ ] QR verification code (KOD I) on the PDF of invoices sent to KSeF, required when the invoice reaches the buyer outside KSeF (kody-qr.md)
 - [ ] Foreign-currency invoices (NBP rates)
 - [ ] Dashboard: revenue per month, unpaid and overdue invoices
 - [ ] Correction invoices (if time allows)

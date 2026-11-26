@@ -22,6 +22,14 @@ internal sealed class FakeKsefClient(TimeProvider timeProvider) : IKsefClient
 
     public bool CanCreateTestTokens => true;
 
+    public string EnvironmentName => "Fake";
+
+    /// <summary>Accepts any token except an empty one, so tests can also check the "refused" path.</summary>
+    public Task VerifyCredentialsAsync(KsefCredentials credentials, CancellationToken cancellationToken) =>
+        string.IsNullOrWhiteSpace(credentials.Token) || credentials.Token.StartsWith("invalid", StringComparison.Ordinal)
+            ? throw new KsefException("KSeF authentication failed: 450 Token unieważniony")
+            : Task.CompletedTask;
+
     public Task<string> CreateTestTokenAsync(Nip nip, CancellationToken cancellationToken) =>
         Task.FromResult(FakeTokenPrefix + nip.Value);
 

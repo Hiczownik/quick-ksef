@@ -17,6 +17,8 @@ public interface IApplicationDbContext
 
     DbSet<Invoice> Invoices { get; }
 
+    DbSet<KsefUpo> KsefUpos { get; }
+
     /// <summary>Used to start a retry from a clean state after a concurrency conflict.</summary>
     ChangeTracker ChangeTracker { get; }
 

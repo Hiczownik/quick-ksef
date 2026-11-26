@@ -85,4 +85,9 @@
       </form>
     </mat-card-content>
   </mat-card>
+
+  <!-- Only once the profile exists: the KSeF token is tied to the company's NIP. -->
+  @if (exists()) {
+    <app-ksef-connection />
+  }
 }

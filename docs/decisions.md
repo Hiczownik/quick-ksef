@@ -303,3 +303,46 @@ A KSeF token can be generated only after logging in once with a signature. Only 
 The end-to-end test against the real TEST environment (opt-in: `KSEF_LIVE_TESTS=1`) generated a random NIP `0702909538` with a correct checksum, and the FA(3) schema rejected it. The schema's pattern `[1-9]((\d[1-9])|([1-9]\d))\d{7}` encodes a rule our `Nip` didn't know: the first three digits are the tax office code, so a NIP never starts with 0 and never has `00` in the 2nd and 3rd digit. `Nip` and the browser validator now check it too, so such a number is rejected when it's typed, not when the invoice is sent.
 
 The live test is skipped in CI: it depends on a shared external service with daily maintenance windows. It runs the whole flow (token, authentication, encrypted send, KSeF number with a valid checksum, UPO signed by the Ministry) in about 6 seconds. Offline tests cover the same flow against a fake server that publishes a test RSA key as "the Ministry's key", so they can decrypt what the client sends and compare it with the original.
+
+
+## Sending to KSeF runs in background jobs (Hangfire)
+
+"Send to KSeF" only marks the invoice as queued and returns `202 Accepted`; the work happens in background jobs, which are stored in SQL Server and survive a restart:
+
+1. `SendInvoiceToKsefJob`: builds the FA(3) XML, sends it, stores the session and invoice reference numbers, schedules the first status check.
+2. `CheckKsefStatusJob`: asks KSeF until the invoice is accepted or rejected, waiting longer each time (1 s, 2 s, 4 s… up to a minute, at most 30 checks).
+3. `DownloadKsefUpoJob`: downloads and stores the UPO.
+
+The jobs are use cases in Application behind `IBackgroundJobs`; only Infrastructure knows Hangfire. Hangfire creates its own tables (schema `HangFire`), separately from the EF migrations. Delayed jobs are picked up every second instead of every 15 seconds, so the KSeF number shows up within seconds (about 5 s against the TEST environment).
+
+**Retries follow the safety of the operation:**
+- Reading a status or the UPO is safe to repeat: those jobs throw and Hangfire retries them.
+- Sending is not: after a timeout the invoice may have arrived, and a second copy would be rejected as a duplicate (440). So the send job doesn't retry; it records `SendFailed` with the reason, and the user can send again.
+- Every job first checks the invoice's state and does nothing if it was already handled, so running a job twice is harmless.
+
+Known limitation: if the app crashes after KSeF received the invoice but before the reference numbers were saved, the invoice stays `Sending`. Detecting that would need looking the invoice up in KSeF by its number.
+
+## The KSeF state of an invoice
+
+Separate from Draft/Issued: `NotSent → Sending → Sent → Accepted | Rejected`, plus `SendFailed`.
+
+- `Rejected` is final: KSeF rejects by content or as a duplicate, and the same number can't be sent again. The fix is a correction invoice.
+- `SendFailed` means nothing was received, so sending again is allowed.
+- The user's action (`QueueForKsef`) returns a `Result`; the transitions made by the jobs throw when called in the wrong state, because that would be a bug, not a user error.
+- The KSeF number is checked (CRC-8) before it's stored; the UPO is in its own table, so loading an invoice doesn't load a 5 kB XML too.
+
+## The KSeF token is stored encrypted
+
+A KSeF token lets anyone send invoices in the company's name, so it's encrypted with ASP.NET Core Data Protection (`ISecretProtector`) before it's saved; the database only holds the `CfDJ8…` ciphertext. The Data Protection keys are stored in the same database (`DataProtectionKeys`), so tokens can still be decrypted after a restart or a new deployment.
+
+- A pasted token is checked with KSeF (by logging in) before it's saved, so a wrong token is reported on the form, not when the first invoice fails.
+- A token belongs to one NIP: changing the company's NIP disconnects KSeF.
+- In production the Data Protection keys themselves should be protected too (e.g. `ProtectKeysWithCertificate`); the database alone holds both the keys and the ciphertext. Noted for the deployment.
+
+## Frontend: following a background job
+
+After "Send to KSeF" the invoice page asks the API again every 2 seconds while the invoice is `Sending`/`Sent` (and until the UPO is stored), then stops; it also stops when the user leaves the page. Simple polling instead of WebSockets/SignalR: the job takes seconds, and only the page that started it is waiting.
+
+## A 160 kB lesson in the initial bundle
+
+Setting a default snackbar duration in `app.config.ts` imported `@angular/material/snack-bar` there, and everything imported in that file is part of the first download, even on the login page: 503 kB instead of 344 kB. A small `Notifier` service used only by the (lazy-loaded) pages moves that code out of the first download. Angular's budget warning (500 kB) caught it.

@@ -32,6 +32,10 @@ internal sealed class CompanyConfiguration : IEntityTypeConfiguration<Company>
             .HasConversion(account => account!.Value, value => BankAccountNumber.Create(value).Value)
             .HasMaxLength(26).IsFixedLength().IsUnicode(false);
 
+        // Encrypted with Data Protection (ISecretProtector); never stored in plain text.
+        builder.Property(c => c.ProtectedKsefToken).HasMaxLength(2000).IsUnicode(false);
+        builder.Ignore(c => c.IsConnectedToKsef);
+
         builder.ComplexProperty(c => c.Address, address =>
         {
             address.Property(a => a.Street).HasColumnName("Street").HasMaxLength(Address.StreetMaxLength);

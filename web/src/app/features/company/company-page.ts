@@ -5,7 +5,7 @@ import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { MatSnackBar } from '@angular/material/snack-bar';
+import { Notifier } from '../../shared/notifier';
 import { applyServerErrors, toProblemDetails } from '../../core/api/problem-details';
 import { errorMessage } from '../../shared/forms/error-message';
 import {
@@ -14,6 +14,7 @@ import {
   postalCodeValidator,
 } from '../../shared/forms/polish-validators';
 import { Company, CompanyService } from './company.service';
+import { KsefConnectionCard } from './ksef-connection/ksef-connection';
 
 /** Same limits as the backend's CompanyDetails and Address. */
 const NAME_MAX_LENGTH = 256;
@@ -30,6 +31,7 @@ const CITY_MAX_LENGTH = 100;
     MatFormFieldModule,
     MatInputModule,
     MatProgressBarModule,
+    KsefConnectionCard,
   ],
   templateUrl: './company-page.html',
   styleUrl: './company-page.scss',
@@ -37,7 +39,7 @@ const CITY_MAX_LENGTH = 100;
 })
 export class CompanyPage implements OnInit {
   private readonly companies = inject(CompanyService);
-  private readonly snackBar = inject(MatSnackBar);
+  private readonly notifier = inject(Notifier);
 
   protected readonly errorMessage = errorMessage;
   protected readonly loading = signal(true);
@@ -83,7 +85,7 @@ export class CompanyPage implements OnInit {
         bankAccount: value.bankAccount.trim() || null,
       });
       this.show(saved);
-      this.snackBar.open('Company profile saved.');
+      this.notifier.show('Company profile saved.');
     } catch (error) {
       this.errors.set(applyServerErrors(this.form, toProblemDetails(error)));
     } finally {

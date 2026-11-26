@@ -21,6 +21,11 @@ internal sealed class KsefClient(
 
     public bool CanCreateTestTokens => options.Value.Environment == KsefEnvironment.Test;
 
+    public string EnvironmentName => options.Value.Environment.ToString();
+
+    public async Task VerifyCredentialsAsync(KsefCredentials credentials, CancellationToken cancellationToken) =>
+        await authenticator.GetAccessTokenAsync(credentials, cancellationToken);
+
     public async Task<string> CreateTestTokenAsync(Nip nip, CancellationToken cancellationToken)
     {
         if (!CanCreateTestTokens)

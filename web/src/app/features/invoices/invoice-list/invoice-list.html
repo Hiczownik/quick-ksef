@@ -70,6 +70,15 @@
         </td>
       </ng-container>
 
+      <ng-container matColumnDef="ksef">
+        <th mat-header-cell *matHeaderCellDef class="optional">KSeF</th>
+        <td mat-cell *matCellDef="let invoice" class="optional">
+          @if (invoice.status === InvoiceStatus.Issued) {
+            <span class="ksef" [class]="ksefTone(invoice)">{{ ksefLabel(invoice) }}</span>
+          }
+        </td>
+      </ng-container>
+
       <ng-container matColumnDef="actions">
         <th mat-header-cell *matHeaderCellDef><span class="visually-hidden">Actions</span></th>
         <td mat-cell *matCellDef="let invoice" class="actions">

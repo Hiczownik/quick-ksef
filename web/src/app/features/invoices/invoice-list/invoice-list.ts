@@ -25,6 +25,7 @@ import { formatAmount } from '../../../shared/money/decimal';
 import { Page } from '../../contractors/contractors.service';
 import { InvoiceStatusBadge } from '../invoice-status';
 import { InvoicesService, InvoiceStatus, InvoiceSummary } from '../invoices.service';
+import { KSEF_LABELS, KSEF_TONES, KsefTone } from '../ksef-status';
 
 const SEARCH_DEBOUNCE_MS = 300;
 export const PAGE_SIZE = 20;
@@ -64,11 +65,21 @@ export class InvoiceList implements OnInit {
     'issueDate',
     'dueDate',
     'gross',
+    'ksef',
     'actions',
   ] as const;
   protected readonly pageSize = PAGE_SIZE;
   protected readonly formatAmount = formatAmount;
   protected readonly InvoiceStatus = InvoiceStatus;
+
+  // Typed helpers: in a mat-table cell the row variable is untyped, so the lookups happen here.
+  protected ksefLabel(invoice: InvoiceSummary): string {
+    return KSEF_LABELS[invoice.ksefStatus];
+  }
+
+  protected ksefTone(invoice: InvoiceSummary): KsefTone {
+    return KSEF_TONES[invoice.ksefStatus];
+  }
   protected readonly ALL_STATUSES = ALL_STATUSES;
 
   protected readonly search = new FormControl('', { nonNullable: true });

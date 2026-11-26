@@ -1,0 +1,68 @@
+<mat-card appearance="outlined">
+  @if (busy()) {
+    <mat-progress-bar mode="indeterminate" />
+  }
+  <mat-card-header>
+    <mat-card-title>KSeF</mat-card-title>
+    @if (connection(); as ksef) {
+      <mat-card-subtitle>Environment: {{ ksef.environment }}</mat-card-subtitle>
+    }
+  </mat-card-header>
+
+  <mat-card-content>
+    @for (error of errors(); track error) {
+      <p class="form-error" role="alert">{{ error }}</p>
+    }
+
+    @if (connection(); as ksef) {
+      @if (ksef.connected) {
+        <p class="connected" role="status">
+          <mat-icon>verified</mat-icon>
+          Connected since {{ ksef.connectedAt | date: 'yyyy-MM-dd HH:mm' }}. Issued invoices can be
+          sent to KSeF from the invoice page.
+        </p>
+        <div class="actions">
+          <button mat-stroked-button type="button" (click)="disconnect()" [disabled]="busy()">
+            Disconnect
+          </button>
+        </div>
+      } @else {
+        <p>
+          Connect your company to send invoices to KSeF, the national e-invoicing system. The token
+          is stored encrypted and is used only to send and read your invoices.
+        </p>
+
+        @if (ksef.canCreateTestToken) {
+          <section class="test">
+            <h3>Test environment</h3>
+            <p>
+              The app can create a token for you with a test certificate. The KSeF TEST environment
+              is shared by everyone, so use a test NIP in your company profile, not a real
+              company's, for example <strong class="nip">{{ testNip }}</strong>.
+            </p>
+            <button mat-flat-button type="button" (click)="createTestToken()" [disabled]="busy()">
+              <mat-icon>bolt</mat-icon>
+              Connect to KSeF {{ ksef.environment }}
+            </button>
+          </section>
+        }
+
+        <form [formGroup]="form" (ngSubmit)="saveToken()" novalidate>
+          <h3>{{ ksef.canCreateTestToken ? 'Or paste a token' : 'Paste your KSeF token' }}</h3>
+          <mat-form-field class="token">
+            <mat-label>KSeF token</mat-label>
+            <input matInput formControlName="token" autocomplete="off" spellcheck="false" />
+            <mat-hint>
+              Generate it in the Ministry's KSeF app with the permission to send invoices
+              (InvoiceWrite).
+            </mat-hint>
+            <mat-error>{{ errorMessage(form.controls.token) }}</mat-error>
+          </mat-form-field>
+          <div class="actions">
+            <button mat-stroked-button type="submit" [disabled]="busy()">Save token</button>
+          </div>
+        </form>
+      }
+    }
+  </mat-card-content>
+</mat-card>

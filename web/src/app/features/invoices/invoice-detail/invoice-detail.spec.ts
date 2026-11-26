@@ -9,9 +9,10 @@ import {
   Invoice,
   InvoicesService,
   InvoiceStatus,
+  KsefStatus,
   PaymentMethod,
 } from '../invoices.service';
-import { InvoiceDetail } from './invoice-detail';
+import { InvoiceDetail, KSEF_POLL_INTERVAL_MS } from './invoice-detail';
 
 const NET = 1500;
 const VAT = 345;
@@ -49,6 +50,13 @@ const DRAFT: Invoice = {
   netTotal: NET,
   vatTotal: VAT,
   grossTotal: GROSS,
+  ksef: {
+    status: KsefStatus.NotSent,
+    ksefNumber: null,
+    acceptedAt: null,
+    error: null,
+    hasUpo: false,
+  },
 };
 
 const ISSUED: Invoice = {
@@ -80,6 +88,7 @@ describe('InvoiceDetail', () => {
     get: vi.fn<(id: string) => Promise<Invoice>>(),
     issue: vi.fn<(id: string) => Promise<Invoice>>(),
     downloadPdf: vi.fn<(id: string) => Promise<DownloadedFile>>(),
+    sendToKsef: vi.fn<(id: string) => Promise<Invoice>>(),
   };
   /** The confirm dialog answers "yes" unless a test says otherwise. */
   const dialogAnswer = { value: true };
@@ -168,5 +177,66 @@ describe('InvoiceDetail', () => {
 
     expect(textOf(fixture, '[role=alert]')).toContain('due date is before today');
     expect(textOf(fixture, 'h1')).toBe('Draft invoice');
+  });
+
+  describe('KSeF', () => {
+    const KSEF_NUMBER = '5260250274-20261126-0123456789AB-6B';
+    const withKsef = (ksef: Partial<Invoice['ksef']>): Invoice => ({
+      ...ISSUED,
+      ksef: { ...ISSUED.ksef, ...ksef },
+    });
+
+    const ksefButtons = (): string[] =>
+      Array.from(
+        (fixture.nativeElement as HTMLElement).querySelectorAll('.ksef-actions button'),
+        labelOf,
+      );
+
+    afterEach(() => vi.useRealTimers());
+
+    it('is not shown for a draft', async () => {
+      await render(DRAFT);
+
+      expect((fixture.nativeElement as HTMLElement).querySelector('.ksef')).toBeNull();
+    });
+
+    it('sends the invoice and follows it until KSeF accepts it', async () => {
+      await render(ISSUED);
+      vi.useFakeTimers();
+      invoices.sendToKsef.mockResolvedValue(withKsef({ status: KsefStatus.Sending }));
+      invoices.get.mockResolvedValue(
+        withKsef({ status: KsefStatus.Accepted, ksefNumber: KSEF_NUMBER, hasUpo: true }),
+      );
+
+      expect(ksefButtons()).toEqual(['Send to KSeF']);
+      (fixture.nativeElement as HTMLElement)
+        .querySelector<HTMLButtonElement>('.ksef-actions button')!
+        .click();
+      await vi.advanceTimersByTimeAsync(KSEF_POLL_INTERVAL_MS);
+      // With fake timers whenStable() would wait forever for timers; render explicitly instead.
+      await vi.advanceTimersByTimeAsync(0);
+      fixture.detectChanges();
+
+      expect(invoices.sendToKsef).toHaveBeenCalledWith(ISSUED.id);
+      expect(textOf(fixture, '.ksef-number')).toBe(KSEF_NUMBER);
+      expect(ksefButtons()).toEqual(['UPO']);
+    });
+
+    it('offers to send again when KSeF could not be reached', async () => {
+      await render(
+        withKsef({ status: KsefStatus.SendFailed, error: 'KSeF could not be reached.' }),
+      );
+
+      expect(textOf(fixture, '.ksef-error')).toBe('KSeF could not be reached.');
+      expect(ksefButtons()).toEqual(['Send again']);
+    });
+
+    it('explains a rejection and does not offer to send again', async () => {
+      await render(withKsef({ status: KsefStatus.Rejected, error: '440 Duplikat faktury' }));
+
+      expect(textOf(fixture, '.ksef')).toContain('correction invoice');
+      expect(textOf(fixture, '.ksef-error')).toBe('440 Duplikat faktury');
+      expect(ksefButtons()).toEqual([]);
+    });
   });
 });

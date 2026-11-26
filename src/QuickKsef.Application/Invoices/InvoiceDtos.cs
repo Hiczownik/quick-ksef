@@ -42,9 +42,11 @@ public sealed record InvoiceDto(
     IReadOnlyList<VatRateTotalDto> VatSummary,
     decimal NetTotal,
     decimal VatTotal,
-    decimal GrossTotal)
+    decimal GrossTotal,
+    KsefInfoDto Ksef)
 {
-    public static InvoiceDto From(Invoice invoice) => new(
+    /// <param name="hasUpo">Whether the UPO is stored; it's in its own table, so the caller looks it up.</param>
+    public static InvoiceDto From(Invoice invoice, bool hasUpo = false) => new(
         invoice.Id,
         invoice.Number,
         invoice.Status,
@@ -65,8 +67,17 @@ public sealed record InvoiceDto(
         invoice.VatSummary().Select(t => new VatRateTotalDto(t.VatRate.Code, t.Net, t.Vat, t.Gross)).ToList(),
         invoice.NetTotal,
         invoice.VatTotal,
-        invoice.GrossTotal);
+        invoice.GrossTotal,
+        new KsefInfoDto(invoice.KsefStatus, invoice.KsefNumber?.Value, invoice.KsefAcceptedAt, invoice.KsefError, hasUpo));
 }
+
+/// <summary>The invoice's way into KSeF, for the invoice page.</summary>
+public sealed record KsefInfoDto(
+    KsefStatus Status,
+    string? KsefNumber,
+    DateTimeOffset? AcceptedAt,
+    string? Error,
+    bool HasUpo);
 
 /// <summary>One row of the invoice list.</summary>
 public sealed record InvoiceSummaryDto(
@@ -79,4 +90,5 @@ public sealed record InvoiceSummaryDto(
     string BuyerName,
     string BuyerNip,
     decimal GrossTotal,
-    string Currency);
+    string Currency,
+    KsefStatus KsefStatus);

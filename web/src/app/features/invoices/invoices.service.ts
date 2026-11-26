@@ -9,6 +9,33 @@ export type InvoiceStatus = (typeof InvoiceStatus)[keyof typeof InvoiceStatus];
 export const PaymentMethod = { Transfer: 'Transfer', Cash: 'Cash' } as const;
 export type PaymentMethod = (typeof PaymentMethod)[keyof typeof PaymentMethod];
 
+/** Where an issued invoice is on its way into KSeF (same values as the API's KsefStatus). */
+export const KsefStatus = {
+  NotSent: 'NotSent',
+  Sending: 'Sending',
+  Sent: 'Sent',
+  Accepted: 'Accepted',
+  Rejected: 'Rejected',
+  SendFailed: 'SendFailed',
+} as const;
+export type KsefStatus = (typeof KsefStatus)[keyof typeof KsefStatus];
+
+/** Statuses in which a background job is still working on the invoice. */
+export const KSEF_IN_PROGRESS: readonly KsefStatus[] = [KsefStatus.Sending, KsefStatus.Sent];
+
+/** Statuses from which "Send to KSeF" is allowed. */
+export const KSEF_SENDABLE: readonly KsefStatus[] = [KsefStatus.NotSent, KsefStatus.SendFailed];
+
+export interface KsefInfo {
+  readonly status: KsefStatus;
+  /** Set once KSeF has accepted the invoice. */
+  readonly ksefNumber: string | null;
+  readonly acceptedAt: string | null;
+  /** Why the last attempt failed or KSeF rejected the invoice. */
+  readonly error: string | null;
+  readonly hasUpo: boolean;
+}
+
 export interface InvoiceParty {
   readonly name: string;
   readonly nip: string;
@@ -55,6 +82,7 @@ export interface Invoice {
   readonly netTotal: number;
   readonly vatTotal: number;
   readonly grossTotal: number;
+  readonly ksef: KsefInfo;
 }
 
 /** One row of GET /api/invoices. */
@@ -65,6 +93,7 @@ export type InvoiceSummary = Pick<
   readonly buyerName: string;
   readonly buyerNip: string;
   readonly grossTotal: number;
+  readonly ksefStatus: KsefStatus;
 };
 
 export interface SaveInvoiceLine {
@@ -101,9 +130,12 @@ export interface DownloadedFile {
 const INVOICES_API = '/api/invoices';
 const FALLBACK_FILE_NAME = 'invoice';
 
-/** Downloadable formats of an invoice; each value is also the endpoint path and the file extension. */
-export const DownloadFormat = { Pdf: 'pdf', Xml: 'xml' } as const;
+/** Downloadable files of an invoice; each value is also the endpoint path. */
+export const DownloadFormat = { Pdf: 'pdf', Xml: 'xml', Upo: 'upo' } as const;
 export type DownloadFormat = (typeof DownloadFormat)[keyof typeof DownloadFormat];
+
+/** The UPO is an XML document too. */
+const EXTENSION: Readonly<Record<DownloadFormat, string>> = { pdf: 'pdf', xml: 'xml', upo: 'xml' };
 
 // The plain file name in a Content-Disposition header.
 // Matches 'attachment; filename=FV_2026_11_001.pdf; filename*=…' → "FV_2026_11_001.pdf"; also 'filename="a b.pdf"' → "a b.pdf".
@@ -112,7 +144,10 @@ const FILE_NAME = /filename="?([^";]+)"?/;
 
 /** The file name the API sent, or "invoice.pdf" / "invoice.xml" when the header has none. */
 export function fileNameFrom(contentDisposition: string | null, format: DownloadFormat): string {
-  return contentDisposition?.match(FILE_NAME)?.[1]?.trim() || `${FALLBACK_FILE_NAME}.${format}`;
+  return (
+    contentDisposition?.match(FILE_NAME)?.[1]?.trim() ||
+    `${FALLBACK_FILE_NAME}.${EXTENSION[format]}`
+  );
 }
 
 @Injectable({ providedIn: 'root' })
@@ -159,6 +194,16 @@ export class InvoicesService {
   /** The issued invoice as FA(3) XML, the structured format KSeF accepts. */
   downloadXml(id: string): Promise<DownloadedFile> {
     return this.download(id, DownloadFormat.Xml);
+  }
+
+  /** KSeF's official confirmation of receipt (UPO), an XML signed by the Ministry of Finance. */
+  downloadUpo(id: string): Promise<DownloadedFile> {
+    return this.download(id, DownloadFormat.Upo);
+  }
+
+  /** Queues an issued invoice for KSeF; a background job sends it and checks its status. */
+  sendToKsef(id: string): Promise<Invoice> {
+    return firstValueFrom(this.http.post<Invoice>(`${INVOICES_API}/${id}/ksef`, null));
   }
 
   /**

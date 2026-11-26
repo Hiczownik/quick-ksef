@@ -4,6 +4,7 @@ import {
   bankAccountValidator,
   digitsOnly,
   formatBankAccount,
+  randomTestNip,
   isValidBankAccount,
   isValidNip,
   nipValidator,
@@ -89,5 +90,16 @@ describe('formatBankAccount', () => {
     expect(formatBankAccount('61109010140000071219812874')).toBe(
       '61 1090 1014 0000 0712 1981 2874',
     );
+  });
+});
+
+/** Enough draws to hit the "checksum is 10, draw again" path many times. */
+const SAMPLE_SIZE = 200;
+
+describe('randomTestNip', () => {
+  it('always gives a valid NIP', () => {
+    const nips = Array.from({ length: SAMPLE_SIZE }, () => randomTestNip());
+
+    expect(nips.every(isValidNip)).toBe(true);
   });
 });

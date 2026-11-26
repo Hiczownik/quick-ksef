@@ -19,6 +19,8 @@ public sealed class LowRateLimitFactory : WebApplicationFactory<Program>
         builder.UseSetting("ConnectionStrings:Database", "Server=unused;Database=unused");
         builder.UseSetting("Jwt:SigningKey", "integration-tests-signing-key-not-a-real-secret-0123456789");
         builder.UseSetting("RateLimiting:AuthRequestsPerMinute", Limit.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        // No database here, so no background job server either.
+        builder.UseSetting("BackgroundJobs:Enabled", "false");
     }
 }
 
