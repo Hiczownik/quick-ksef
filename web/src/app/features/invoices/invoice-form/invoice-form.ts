@@ -9,14 +9,7 @@ import {
   signal,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import {
-  FormArray,
-  FormControl,
-  FormGroup,
-  NonNullableFormBuilder,
-  ReactiveFormsModule,
-  Validators,
-} from '@angular/forms';
+import { FormArray, NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatCardModule } from '@angular/material/card';
@@ -26,54 +19,39 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { Notifier } from '../../../shared/notifier';
-import { MatTooltipModule } from '@angular/material/tooltip';
 import { Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { applyServerErrors, toProblemDetails } from '../../../core/api/problem-details';
 import { addDays, todayInPoland } from '../../../shared/dates';
-import { decimalValidator } from '../../../shared/forms/decimal-validators';
 import { errorMessage } from '../../../shared/forms/error-message';
-import { formatGrosze, parseDecimal, toInputText, toNumber } from '../../../shared/money/decimal';
+import { formatGrosze } from '../../../shared/money/decimal';
 import { Company, CompanyService } from '../../company/company.service';
 import { Contractor, ContractorsService } from '../../contractors/contractors.service';
 import { CURRENCIES, PLN } from '../currencies';
+import { calculateTotals, EXEMPT_VAT_CODE } from '../invoice-totals';
 import {
-  calculateTotals,
-  EXEMPT_VAT_CODE,
-  PRICE_DECIMALS,
-  QUANTITY_DECIMALS,
-  VAT_RATES,
-} from '../invoice-totals';
+  createLineGroup,
+  EMPTY_LINE,
+  InvoiceLinesEditor,
+  LineGroup,
+  LineValue,
+  toLineValue,
+  toSaveLine,
+} from '../invoice-lines/invoice-lines';
 import {
   Invoice,
   InvoicesService,
   InvoiceStatus,
   PaymentMethod,
-  SaveInvoiceLine,
   SaveInvoiceRequest,
 } from '../invoices.service';
 
-/** Same limits as the backend's InvoiceLine and InvoiceContent. */
-const LINE_NAME_MAX_LENGTH = 256;
-const UNIT_MAX_LENGTH = 20;
+/** Same limit as the backend's InvoiceContent. */
 const EXEMPTION_BASIS_MAX_LENGTH = 256;
-export const MAX_LINES = 100;
 
 const DEFAULT_PAYMENT_DAYS = 14;
-const DEFAULT_UNIT = 'szt.';
-const DEFAULT_VAT_RATE = '23';
 /** The API's largest page: the contractor dropdown shows up to this many. */
 const MAX_CONTRACTORS = 100;
-
-interface LineValue {
-  readonly name: string;
-  readonly quantity: string;
-  readonly unit: string;
-  readonly unitNetPrice: string;
-  readonly vatRate: string;
-}
-
-type LineGroup = FormGroup<{ [Key in keyof LineValue]: FormControl<string> }>;
 
 /** Shown instead of the form when it can't be used. */
 interface Blocker {
@@ -81,31 +59,6 @@ interface Blocker {
   readonly link: string;
   readonly linkText: string;
 }
-
-const EMPTY_LINE: LineValue = {
-  name: '',
-  quantity: '1',
-  unit: DEFAULT_UNIT,
-  unitNetPrice: '',
-  vatRate: DEFAULT_VAT_RATE,
-};
-
-/** The validators guarantee a number; this only turns the checked text into one. */
-function numberFrom(text: string): number {
-  const parsed = parseDecimal(text);
-  if (!parsed) {
-    throw new Error(`"${text}" passed validation but is not a number.`);
-  }
-  return toNumber(parsed);
-}
-
-const toSaveLine = (line: LineValue): SaveInvoiceLine => ({
-  name: line.name.trim(),
-  quantity: numberFrom(line.quantity),
-  unit: line.unit.trim(),
-  unitNetPrice: numberFrom(line.unitNetPrice),
-  vatRate: line.vatRate,
-});
 
 /** Create a draft (invoices/new) or edit one (invoices/:id/edit). Totals are recalculated as the user types. */
 @Component({
@@ -121,7 +74,7 @@ const toSaveLine = (line: LineValue): SaveInvoiceLine => ({
     MatInputModule,
     MatProgressBarModule,
     MatSelectModule,
-    MatTooltipModule,
+    InvoiceLinesEditor,
   ],
   templateUrl: './invoice-form.html',
   styleUrl: './invoice-form.scss',
@@ -140,8 +93,6 @@ export class InvoiceForm implements OnInit {
 
   protected readonly errorMessage = errorMessage;
   protected readonly formatGrosze = formatGrosze;
-  protected readonly vatRates = VAT_RATES;
-  protected readonly maxLines = MAX_LINES;
   protected readonly PaymentMethod = PaymentMethod;
   protected readonly currencies = CURRENCIES;
   protected readonly PLN = PLN;
@@ -160,7 +111,7 @@ export class InvoiceForm implements OnInit {
     paymentMethod: this.fb.control<PaymentMethod>(PaymentMethod.Transfer),
     currency: [PLN],
     vatExemptionBasis: ['', Validators.maxLength(EXEMPTION_BASIS_MAX_LENGTH)],
-    lines: this.fb.array<LineGroup>([]),
+    lines: new FormArray<LineGroup>([]),
   });
 
   /** The form's value as a signal, so the totals below recalculate on every keystroke. */
@@ -228,41 +179,8 @@ export class InvoiceForm implements OnInit {
     }
   }
 
-  protected addLine(line: LineValue = EMPTY_LINE): void {
-    if (this.lines.length >= MAX_LINES) {
-      return;
-    }
-    this.lines.push(
-      this.fb.group({
-        name: [line.name, [Validators.required, Validators.maxLength(LINE_NAME_MAX_LENGTH)]],
-        quantity: [
-          line.quantity,
-          [
-            Validators.required,
-            decimalValidator({ maxDecimals: QUANTITY_DECIMALS, positive: true }),
-          ],
-        ],
-        unit: [line.unit, [Validators.required, Validators.maxLength(UNIT_MAX_LENGTH)]],
-        unitNetPrice: [
-          line.unitNetPrice,
-          [Validators.required, decimalValidator({ maxDecimals: PRICE_DECIMALS, positive: false })],
-        ],
-        vatRate: [line.vatRate, Validators.required],
-      }),
-    );
-  }
-
-  /** The live net value of a line, or a dash while its quantity or price isn't a valid number yet. */
-  protected lineNetText(index: number): string {
-    const net = this.totals().lineNets[index];
-    return net === null || net === undefined ? '—' : formatGrosze(net);
-  }
-
-  protected removeLine(index: number): void {
-    // An invoice needs at least one line; the last one is cleared instead of removed.
-    if (this.lines.length > 1) {
-      this.lines.removeAt(index);
-    }
+  private addLine(line: LineValue = EMPTY_LINE): void {
+    this.lines.push(createLineGroup(line));
   }
 
   protected async save(): Promise<void> {
@@ -319,15 +237,7 @@ export class InvoiceForm implements OnInit {
     this.lines.clear();
     [...invoice.lines]
       .sort((a, b) => a.position - b.position)
-      .forEach((line) =>
-        this.addLine({
-          name: line.name,
-          quantity: toInputText(line.quantity),
-          unit: line.unit,
-          unitNetPrice: toInputText(line.unitNetPrice),
-          vatRate: line.vatRate,
-        }),
-      );
+      .forEach((line) => this.addLine(toLineValue(line)));
     this.form.patchValue({
       contractorId: contractor?.id ?? '',
       saleDate: invoice.saleDate,

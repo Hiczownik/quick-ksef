@@ -6,6 +6,10 @@ import { Page } from '../contractors/contractors.service';
 export const InvoiceStatus = { Draft: 'Draft', Issued: 'Issued' } as const;
 export type InvoiceStatus = (typeof InvoiceStatus)[keyof typeof InvoiceStatus];
 
+/** A sales invoice, or a correction of one (faktura korygująca, numbered KOR/…). */
+export const InvoiceKind = { Regular: 'Regular', Correction: 'Correction' } as const;
+export type InvoiceKind = (typeof InvoiceKind)[keyof typeof InvoiceKind];
+
 export const PaymentMethod = { Transfer: 'Transfer', Cash: 'Cash' } as const;
 export type PaymentMethod = (typeof PaymentMethod)[keyof typeof PaymentMethod];
 
@@ -78,6 +82,28 @@ export interface ExchangeRate {
   readonly effectiveDate: string;
 }
 
+/** What a correction corrects, and its lines and totals before (after = the invoice's own lines and totals). */
+export interface CorrectionInfo {
+  readonly correctedInvoiceId: string;
+  readonly correctedNumber: string | null;
+  readonly correctedIssueDate: string | null;
+  /** Null when the corrected invoice was issued outside KSeF (or the correction is still a draft). */
+  readonly correctedKsefNumber: string | null;
+  readonly reason: string | null;
+  readonly linesBefore: readonly InvoiceLine[];
+  readonly summaryBefore: readonly VatRateTotal[];
+  readonly summaryAfter: readonly VatRateTotal[];
+}
+
+/** One correction of an invoice, listed on the invoice's page. */
+export interface CorrectionSummary {
+  readonly id: string;
+  readonly number: string | null;
+  readonly status: InvoiceStatus;
+  readonly issueDate: string | null;
+  readonly grossTotal: number;
+}
+
 /** GET /api/invoices/{id}. Dates are calendar days ("2026-11-26"). */
 export interface Invoice {
   readonly id: string;
@@ -105,12 +131,17 @@ export interface Invoice {
   readonly exchangeRate: ExchangeRate | null;
   /** The VAT total in PLN; null on a foreign-currency draft. */
   readonly vatTotalPln: number | null;
+  readonly kind: InvoiceKind;
+  /** Set on a correction; its totals and VAT summary are the differences (after minus before). */
+  readonly correction: CorrectionInfo | null;
+  /** A regular invoice's corrections, oldest first. */
+  readonly corrections: readonly CorrectionSummary[];
 }
 
 /** One row of GET /api/invoices. */
 export type InvoiceSummary = Pick<
   Invoice,
-  'id' | 'number' | 'status' | 'issueDate' | 'saleDate' | 'dueDate' | 'currency' | 'paidOn'
+  'id' | 'number' | 'status' | 'issueDate' | 'saleDate' | 'dueDate' | 'currency' | 'paidOn' | 'kind'
 > & {
   readonly buyerName: string;
   readonly buyerNip: string;
@@ -141,6 +172,13 @@ export interface SaveInvoiceRequest {
 /** The list's payment filter (the API's PaymentFilter). Any of them shows issued invoices only. */
 export const PaymentFilter = { Paid: 'Paid', Unpaid: 'Unpaid', Overdue: 'Overdue' } as const;
 export type PaymentFilter = (typeof PaymentFilter)[keyof typeof PaymentFilter];
+
+/** PUT /api/invoices/{id}/correction. No lines cancels the invoice. */
+export interface UpdateCorrectionRequest {
+  readonly correctionReason: string | null;
+  readonly vatExemptionBasis: string | null;
+  readonly lines: readonly SaveInvoiceLine[];
+}
 
 export interface InvoiceQuery {
   readonly status?: InvoiceStatus;
@@ -229,6 +267,17 @@ export class InvoicesService {
   /** KSeF's official confirmation of receipt (UPO), an XML signed by the Ministry of Finance. */
   downloadUpo(id: string): Promise<DownloadedFile> {
     return this.download(id, DownloadFormat.Upo);
+  }
+
+  /** Starts a correction of an issued invoice: a draft with the invoice's current lines. */
+  createCorrection(invoiceId: string): Promise<Invoice> {
+    return firstValueFrom(
+      this.http.post<Invoice>(`${INVOICES_API}/${invoiceId}/corrections`, null),
+    );
+  }
+
+  updateCorrection(id: string, request: UpdateCorrectionRequest): Promise<Invoice> {
+    return firstValueFrom(this.http.put<Invoice>(`${INVOICES_API}/${id}/correction`, request));
   }
 
   /** Records that the buyer paid the issued invoice on the given day (not in the future). */

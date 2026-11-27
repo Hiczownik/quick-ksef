@@ -5,6 +5,7 @@ import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { Page } from '../../contractors/contractors.service';
 import {
+  InvoiceKind,
   InvoiceQuery,
   InvoicesService,
   InvoiceStatus,
@@ -26,6 +27,7 @@ const OVERDUE: InvoiceSummary = {
   dueDate: '2026-10-15',
   currency: 'PLN',
   paidOn: null,
+  kind: InvoiceKind.Regular,
   buyerName: 'Nowak Sp. z o.o.',
   buyerNip: '7740001454',
   grossTotal: GROSS,

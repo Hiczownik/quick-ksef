@@ -82,7 +82,7 @@ web/                         Angular app
 - [x] Foreign-currency invoices (NBP rates)
 - [x] Payments: mark issued invoices paid/unpaid, payment filter and badges (needed by the dashboard)
 - [x] Dashboard: revenue per month, unpaid and overdue invoices
-- [ ] Correction invoices (if time allows)
+- [x] Correction invoices: before/after lines, KOR series, FA(3) KOR accepted by KSeF TEST
 - [x] Deployment setup: Docker image, compose behind FileHolder's Caddy, deploy script, Azure SQL free tier (docs/deployment.md)
 - [ ] First deployment to quickksef.fileholder.app (Azure account, DNS, FileHolder Caddy, server .env)
 - [ ] README with screenshots and architecture diagram

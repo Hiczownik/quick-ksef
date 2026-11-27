@@ -31,8 +31,24 @@
           XML (KSeF)
         </button>
       }
+      @if (canCorrect()) {
+        <button
+          mat-stroked-button
+          type="button"
+          class="correct"
+          (click)="correct()"
+          [disabled]="busy()"
+          title="Issue a correction invoice: change quantities or prices, or cancel the invoice"
+        >
+          <mat-icon>edit_note</mat-icon>
+          Correct
+        </button>
+      }
       @if (isDraft()) {
-        <a mat-stroked-button [routerLink]="['/invoices', inv.id, 'edit']">
+        <a
+          mat-stroked-button
+          [routerLink]="['/invoices', inv.id, isCorrection() ? 'correction' : 'edit']"
+        >
           <mat-icon>edit</mat-icon>
           Edit
         </a>
@@ -47,6 +63,22 @@
       }
     </div>
   </div>
+
+  @if (inv.correction; as correction) {
+    <p class="corrects">
+      Corrects invoice
+      <a [routerLink]="['/invoices', correction.correctedInvoiceId]">{{
+        correction.correctedNumber
+      }}</a>
+      of {{ correction.correctedIssueDate }}
+      @if (correction.correctedKsefNumber) {
+        (KSeF {{ correction.correctedKsefNumber }})
+      }
+      @if (correction.reason) {
+        · Reason: {{ correction.reason }}
+      }
+    </p>
+  }
 
   @if (busy()) {
     <mat-progress-bar mode="indeterminate" />
@@ -107,35 +139,37 @@
       </div>
     </section>
 
-    <section
-      class="payment"
-      [class.overdue]="paymentState() === 'Overdue'"
-      [class.paid]="paymentState() === 'Paid'"
-      aria-label="Payment"
-    >
-      <div>
-        <h2>Payment</h2>
-        <p class="payment-message">{{ paymentMessage() }}</p>
-      </div>
-      @if (inv.paidOn) {
-        <button mat-stroked-button type="button" (click)="markUnpaid()" [disabled]="busy()">
-          <mat-icon>undo</mat-icon>
-          Mark as unpaid
-        </button>
-      } @else {
-        <form class="mark-paid" [formGroup]="paymentForm" (ngSubmit)="markPaid()">
-          <mat-form-field subscriptSizing="dynamic">
-            <mat-label>Paid on</mat-label>
-            <input matInput type="date" formControlName="paidOn" [max]="today" />
-            <mat-error>{{ errorMessage(paymentForm.controls.paidOn) }}</mat-error>
-          </mat-form-field>
-          <button mat-flat-button type="submit" [disabled]="busy()">
-            <mat-icon>paid</mat-icon>
-            Mark as paid
+    @if (!isCorrection()) {
+      <section
+        class="payment"
+        [class.overdue]="paymentState() === 'Overdue'"
+        [class.paid]="paymentState() === 'Paid'"
+        aria-label="Payment"
+      >
+        <div>
+          <h2>Payment</h2>
+          <p class="payment-message">{{ paymentMessage() }}</p>
+        </div>
+        @if (inv.paidOn) {
+          <button mat-stroked-button type="button" (click)="markUnpaid()" [disabled]="busy()">
+            <mat-icon>undo</mat-icon>
+            Mark as unpaid
           </button>
-        </form>
-      }
-    </section>
+        } @else {
+          <form class="mark-paid" [formGroup]="paymentForm" (ngSubmit)="markPaid()">
+            <mat-form-field subscriptSizing="dynamic">
+              <mat-label>Paid on</mat-label>
+              <input matInput type="date" formControlName="paidOn" [max]="today" />
+              <mat-error>{{ errorMessage(paymentForm.controls.paidOn) }}</mat-error>
+            </mat-form-field>
+            <button mat-flat-button type="submit" [disabled]="busy()">
+              <mat-icon>paid</mat-icon>
+              Mark as paid
+            </button>
+          </form>
+        }
+      </section>
+    }
   }
 
   <div class="facts">
@@ -171,34 +205,16 @@
     }
   </div>
 
-  <div class="table-container">
-    <table>
-      <thead>
-        <tr>
-          <th class="text">#</th>
-          <th class="text">Product or service</th>
-          <th>Quantity</th>
-          <th class="text">Unit</th>
-          <th>Net price</th>
-          <th>VAT</th>
-          <th>Net value</th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (line of inv.lines; track line.position) {
-          <tr>
-            <td class="text">{{ line.position }}</td>
-            <td class="text">{{ line.name }}</td>
-            <td>{{ formatQuantity(line.quantity) }}</td>
-            <td class="text">{{ line.unit }}</td>
-            <td>{{ formatAmount(line.unitNetPrice) }}</td>
-            <td>{{ vatRateLabel(line.vatRate) }}</td>
-            <td>{{ formatAmount(line.netAmount) }}</td>
-          </tr>
-        }
-      </tbody>
-    </table>
-  </div>
+  @if (inv.correction; as correction) {
+    <app-lines-table caption="Before the correction" [lines]="correction.linesBefore" />
+    <app-lines-table
+      caption="After the correction"
+      [lines]="inv.lines"
+      emptyText="No items: the correction cancels the invoice."
+    />
+  } @else {
+    <app-lines-table [lines]="inv.lines" />
+  }
 
   <div class="bottom">
     <div class="payment-info">
@@ -240,7 +256,7 @@
         </tbody>
         <tfoot>
           <tr>
-            <th>Total</th>
+            <th>{{ isCorrection() ? 'Difference' : 'Total' }}</th>
             <td>{{ formatAmount(inv.netTotal) }}</td>
             <td>{{ formatAmount(inv.vatTotal) }}</td>
             <td>{{ formatAmount(inv.grossTotal) }}</td>
@@ -251,7 +267,8 @@
         </tfoot>
       </table>
       <p class="to-pay">
-        To pay: <strong>{{ formatAmount(inv.grossTotal) }} {{ inv.currency }}</strong>
+        {{ inv.grossTotal < 0 ? 'To refund' : 'To pay' }}:
+        <strong>{{ formatAmount(absolute(inv.grossTotal)) }} {{ inv.currency }}</strong>
       </p>
       @if (isInForeignCurrency()) {
         <p class="exchange-rate">
@@ -267,6 +284,25 @@
       }
     </section>
   </div>
+
+  @if (inv.corrections.length) {
+    <section class="corrections" aria-labelledby="corrections-title">
+      <h2 id="corrections-title">Corrections</h2>
+      <ul>
+        @for (correction of inv.corrections; track correction.id) {
+          <li>
+            <a [routerLink]="['/invoices', correction.id]">{{
+              correction.number ?? 'Draft correction'
+            }}</a>
+            @if (correction.issueDate) {
+              of {{ correction.issueDate }}
+            }
+            · {{ formatAmount(correction.grossTotal) }} {{ inv.currency }}
+          </li>
+        }
+      </ul>
+    </section>
+  }
 
   <a mat-button routerLink="/invoices">
     <mat-icon>arrow_back</mat-icon>

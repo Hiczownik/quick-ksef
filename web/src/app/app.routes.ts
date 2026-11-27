@@ -51,6 +51,12 @@ export const routes: Routes = [
           (await import('./features/invoices/invoice-form/invoice-form')).InvoiceForm,
       },
       {
+        path: 'invoices/:id/correction',
+        title: 'Correction · QuickKsef',
+        loadComponent: async () =>
+          (await import('./features/invoices/correction-form/correction-form')).CorrectionForm,
+      },
+      {
         path: 'company',
         title: 'Company profile · QuickKsef',
         loadComponent: async () => (await import('./features/company/company-page')).CompanyPage,

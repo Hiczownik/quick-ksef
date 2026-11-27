@@ -10,6 +10,7 @@ import { Company, CompanyService } from '../../company/company.service';
 import { Contractor, ContractorsService, Page } from '../../contractors/contractors.service';
 import {
   Invoice,
+  InvoiceKind,
   InvoicesService,
   InvoiceStatus,
   KsefStatus,
@@ -94,6 +95,9 @@ const DRAFT: Invoice = {
   paidOn: null,
   exchangeRate: null,
   vatTotalPln: null,
+  kind: InvoiceKind.Regular,
+  correction: null,
+  corrections: [],
 };
 
 const SUBMIT = 'button[type=submit]';
