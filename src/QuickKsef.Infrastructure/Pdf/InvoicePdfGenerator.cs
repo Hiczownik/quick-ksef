@@ -36,9 +36,13 @@ internal sealed class InvoicePdfGenerator : IInvoicePdfGenerator
 
         private bool IsInForeignCurrency => invoice.Currency != Currencies.Pln;
 
+        private CorrectionDto? Correction => invoice.Correction;
+
+        private string Title => Correction is null ? "Faktura VAT" : "Faktura korygująca";
+
         public DocumentMetadata GetMetadata() => new()
         {
-            Title = IsDraft ? "Projekt faktury" : $"Faktura {invoice.Number}",
+            Title = IsDraft ? "Projekt faktury" : $"{Title} {invoice.Number}",
             Author = invoice.Seller.Name,
             Creator = "QuickKsef",
         };
@@ -76,8 +80,22 @@ internal sealed class InvoicePdfGenerator : IInvoicePdfGenerator
                     }
                     else
                     {
-                        column.Item().Text("Faktura VAT").FontSize(16).Bold().FontColor(Accent);
+                        column.Item().Text(Title).FontSize(16).Bold().FontColor(Accent);
                         column.Item().Text($"nr {invoice.Number}").FontSize(12).Bold();
+                    }
+
+                    if (Correction is { } correction)
+                    {
+                        column.Item().PaddingTop(4).Text(text =>
+                        {
+                            text.Span("do faktury nr ");
+                            text.Span(correction.CorrectedNumber).Bold();
+                            text.Span($" z dnia {FormatDate(correction.CorrectedIssueDate!.Value)}");
+                        });
+                        if (correction.CorrectedKsefNumber is { } ksefNumber)
+                        {
+                            column.Item().Text($"numer KSeF: {ksefNumber}").FontSize(8);
+                        }
                     }
                 });
 
@@ -110,7 +128,39 @@ internal sealed class InvoicePdfGenerator : IInvoicePdfGenerator
                     row.RelativeItem().Element(c => ComposeParty(c, "Nabywca", invoice.Buyer));
                 });
 
-                column.Item().Element(ComposeLines);
+                if (Correction is { } correction)
+                {
+                    if (correction.Reason is { } reason)
+                    {
+                        column.Item().Text(text =>
+                        {
+                            text.Span("Przyczyna korekty: ").Bold();
+                            text.Span(reason);
+                        });
+                    }
+
+                    column.Item().Column(lines =>
+                    {
+                        lines.Item().PaddingBottom(4).Text("Przed korektą").Bold();
+                        lines.Item().Element(c => ComposeLines(c, correction.LinesBefore));
+                    });
+                    column.Item().Column(lines =>
+                    {
+                        lines.Item().PaddingBottom(4).Text("Po korekcie").Bold();
+                        if (invoice.Lines.Count == 0)
+                        {
+                            lines.Item().Text("Brak pozycji: korekta do zera.").Italic();
+                        }
+                        else
+                        {
+                            lines.Item().Element(c => ComposeLines(c, invoice.Lines));
+                        }
+                    });
+                }
+                else
+                {
+                    column.Item().Element(c => ComposeLines(c, invoice.Lines));
+                }
 
                 column.Item().Row(row =>
                 {
@@ -190,7 +240,7 @@ internal sealed class InvoicePdfGenerator : IInvoicePdfGenerator
             });
         }
 
-        private void ComposeLines(IContainer container)
+        private static void ComposeLines(IContainer container, IReadOnlyList<InvoiceLineDto> lines)
         {
             container.Table(table =>
             {
@@ -216,7 +266,7 @@ internal sealed class InvoicePdfGenerator : IInvoicePdfGenerator
                     }
                 });
 
-                foreach (var line in invoice.Lines)
+                foreach (var line in lines)
                 {
                     Cell(table).Text(line.Position.ToString(Polish));
                     Cell(table).Text(line.Name);
@@ -306,11 +356,19 @@ internal sealed class InvoicePdfGenerator : IInvoicePdfGenerator
             container.Column(column =>
             {
                 column.Spacing(3);
+                // A correction lowering the amount means money back to the buyer.
+                var refund = invoice.GrossTotal < 0;
                 column.Item().Text(text =>
                 {
-                    text.Span("Do zapłaty: ").FontSize(12).Bold();
-                    text.Span($"{FormatMoney(invoice.GrossTotal)} {invoice.Currency}").FontSize(12).Bold().FontColor(Accent);
+                    text.Span(refund ? "Do zwrotu: " : Correction is null ? "Do zapłaty: " : "Do dopłaty: ").FontSize(12).Bold();
+                    text.Span($"{FormatMoney(Math.Abs(invoice.GrossTotal))} {invoice.Currency}").FontSize(12).Bold().FontColor(Accent);
                 });
+                if (Correction is not null)
+                {
+                    // The corrected invoice's payment terms still apply; nothing else to repeat.
+                    return;
+                }
+
                 column.Item().Text($"Sposób płatności: {(invoice.PaymentMethod == PaymentMethod.Transfer ? "przelew" : "gotówka")}");
                 column.Item().Text($"Termin płatności: {FormatDate(invoice.DueDate)}");
 

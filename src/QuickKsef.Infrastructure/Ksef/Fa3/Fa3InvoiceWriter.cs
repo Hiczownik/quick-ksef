@@ -94,8 +94,9 @@ internal sealed class Fa3InvoiceWriter : IInvoiceXmlWriter
 
     private static XElement Body(Invoice invoice)
     {
+        // On a correction the summary is the difference (after minus before), as FA(3) requires.
         var summary = invoice.VatSummary();
-        var isExempt = summary.Any(s => s.VatRate == VatRate.Exempt);
+        var isExempt = invoice.Lines.Concat(invoice.LinesBefore).Any(l => l.VatRate == VatRate.Exempt);
 
         return new XElement(Ns + "Fa",
             new XElement(Ns + "KodWaluty", invoice.Currency),
@@ -106,9 +107,43 @@ internal sealed class Fa3InvoiceWriter : IInvoiceXmlWriter
             RateTotals(summary, invoice.IsInForeignCurrency),
             new XElement(Ns + "P_15", Money(invoice.GrossTotal)),
             Annotations(invoice, isExempt),
-            new XElement(Ns + "RodzajFaktury", "VAT"),
-            invoice.Lines.OrderBy(l => l.Position).Select(line => Line(line, invoice.ExchangeRate)),
-            Payment(invoice));
+            new XElement(Ns + "RodzajFaktury", invoice.IsCorrection ? "KOR" : "VAT"),
+            invoice.IsCorrection ? CorrectionData(invoice) : null,
+            Lines(invoice),
+            // A correction's payment follows from the corrected invoice; FA(3) doesn't need it repeated.
+            invoice.IsCorrection ? null : Payment(invoice));
+    }
+
+    /// <summary>
+    /// What the correction corrects (DaneFaKorygowanej): the invoice's issue date and number, and its KSeF number, or
+    /// the marker that it was issued outside KSeF. TypKorekty is optional and left out: when a correction takes
+    /// effect for VAT depends on why it's made, which the seller's accountant decides.
+    /// </summary>
+    private static IEnumerable<XElement> CorrectionData(Invoice invoice)
+    {
+        if (invoice.CorrectionReason is { } reason)
+        {
+            yield return new XElement(Ns + "PrzyczynaKorekty", reason);
+        }
+
+        yield return new XElement(Ns + "DaneFaKorygowanej",
+            new XElement(Ns + "DataWystFaKorygowanej", Date(invoice.CorrectedIssueDate!.Value)),
+            new XElement(Ns + "NrFaKorygowanej", invoice.CorrectedNumber),
+            invoice.CorrectedKsefNumber is { } ksefNumber
+                ? new object[] { new XElement(Ns + "NrKSeF", Yes), new XElement(Ns + "NrKSeFFaKorygowanej", ksefNumber.Value) }
+                : [new XElement(Ns + "NrKSeFN", Yes)]);
+    }
+
+    /// <summary>
+    /// The lines. A correction shows the lines before it (marked StanPrzed) and then the lines after it, as separate
+    /// rows; all rows are numbered in one sequence, so every NrWierszaFa is unique.
+    /// </summary>
+    private static IEnumerable<XElement> Lines(Invoice invoice)
+    {
+        var before = invoice.LinesBefore.OrderBy(l => l.Position).ToList();
+        var after = invoice.Lines.OrderBy(l => l.Position);
+        return before.Select((line, i) => Line(line, invoice.ExchangeRate, number: i + 1, isBefore: true))
+            .Concat(after.Select((line, i) => Line(line, invoice.ExchangeRate, number: before.Count + i + 1, isBefore: false)));
     }
 
     /// <summary>
@@ -152,16 +187,18 @@ internal sealed class Fa3InvoiceWriter : IInvoiceXmlWriter
             new XElement(Ns + "PMarzy", new XElement(Ns + "P_PMarzyN", Yes)));
 
     /// <param name="rate">On a foreign-currency invoice, the rate used for the VAT in PLN (KursWaluty).</param>
-    private static XElement Line(InvoiceLine line, ExchangeRate? rate) =>
+    /// <param name="isBefore">A correction's row showing the state before it (StanPrzed).</param>
+    private static XElement Line(InvoiceLine line, ExchangeRate? rate, int number, bool isBefore) =>
         new(Ns + "FaWiersz",
-            new XElement(Ns + "NrWierszaFa", line.Position),
+            new XElement(Ns + "NrWierszaFa", number),
             new XElement(Ns + "P_7", line.Name),
             new XElement(Ns + "P_8A", line.Unit),
             new XElement(Ns + "P_8B", Quantity(line.Quantity)),
             new XElement(Ns + "P_9A", Money(line.UnitNetPrice)),
             new XElement(Ns + "P_11", Money(line.NetAmount)),
             new XElement(Ns + "P_12", FieldsFor(line.VatRate).P12),
-            rate is null ? null : new XElement(Ns + "KursWaluty", Quantity(rate.Rate)));
+            rate is null ? null : new XElement(Ns + "KursWaluty", Quantity(rate.Rate)),
+            isBefore ? new XElement(Ns + "StanPrzed", Yes) : null);
 
     private static XElement Payment(Invoice invoice) =>
         new(Ns + "Platnosc",

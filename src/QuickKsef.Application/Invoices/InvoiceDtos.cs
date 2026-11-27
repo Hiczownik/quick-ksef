@@ -34,6 +34,33 @@ public sealed record ExchangeRateDto(string Currency, decimal Rate, string Table
         rate is null ? null : new(rate.Currency, rate.Rate, rate.TableNumber, rate.EffectiveDate);
 }
 
+/// <summary>What a correction corrects, and the lines and totals before it (after = the invoice's own lines).</summary>
+public sealed record CorrectionDto(
+    Guid CorrectedInvoiceId,
+    string? CorrectedNumber,
+    DateOnly? CorrectedIssueDate,
+    string? CorrectedKsefNumber,
+    string? Reason,
+    IReadOnlyList<InvoiceLineDto> LinesBefore,
+    IReadOnlyList<VatRateTotalDto> SummaryBefore,
+    IReadOnlyList<VatRateTotalDto> SummaryAfter)
+{
+    public static CorrectionDto? From(Invoice invoice) => invoice.IsCorrection
+        ? new(
+            invoice.CorrectedInvoiceId!.Value,
+            invoice.CorrectedNumber,
+            invoice.CorrectedIssueDate,
+            invoice.CorrectedKsefNumber?.Value,
+            invoice.CorrectionReason,
+            InvoiceDto.LinesOf(invoice.LinesBefore),
+            InvoiceDto.TotalsOf(invoice.VatSummaryBefore()),
+            InvoiceDto.TotalsOf(invoice.VatSummaryAfter()))
+        : null;
+}
+
+/// <summary>One correction of an invoice, for the list on the invoice's page.</summary>
+public sealed record CorrectionSummaryDto(Guid Id, string? Number, InvoiceStatus Status, DateOnly? IssueDate, decimal GrossTotal);
+
 public sealed record InvoiceDto(
     Guid Id,
     string? Number,
@@ -55,11 +82,28 @@ public sealed record InvoiceDto(
     KsefInfoDto Ksef,
     DateOnly? PaidOn = null,
     ExchangeRateDto? ExchangeRate = null,
-    decimal? VatTotalPln = null)
+    decimal? VatTotalPln = null,
+    InvoiceKind Kind = InvoiceKind.Regular,
+    CorrectionDto? Correction = null,
+    IReadOnlyList<CorrectionSummaryDto>? Corrections = null)
 {
+    internal static List<InvoiceLineDto> LinesOf(IEnumerable<InvoiceLine> lines) => lines
+        .OrderBy(l => l.Position)
+        .Select(l => new InvoiceLineDto(l.Position, l.Name, l.Quantity, l.Unit, l.UnitNetPrice, l.VatRate.Code, l.NetAmount))
+        .ToList();
+
+    internal static List<VatRateTotalDto> TotalsOf(IEnumerable<VatRateTotal> totals) => totals
+        .Select(t => new VatRateTotalDto(t.VatRate.Code, t.Net, t.Vat, t.Gross, t.VatPln))
+        .ToList();
+
     /// <param name="hasUpo">Whether the UPO is stored; it's in its own table, so the caller looks it up.</param>
     /// <param name="verificationUrl">The KSeF verification link (KOD I), when the invoice is in KSeF.</param>
-    public static InvoiceDto From(Invoice invoice, bool hasUpo = false, Uri? verificationUrl = null) => new(
+    /// <param name="corrections">A regular invoice's corrections, looked up by the caller.</param>
+    public static InvoiceDto From(
+        Invoice invoice,
+        bool hasUpo = false,
+        Uri? verificationUrl = null,
+        IReadOnlyList<CorrectionSummaryDto>? corrections = null) => new(
         invoice.Id,
         invoice.Number,
         invoice.Status,
@@ -72,12 +116,8 @@ public sealed record InvoiceDto(
         invoice.SellerBankAccount?.Value,
         InvoicePartyDto.From(invoice.Buyer),
         invoice.VatExemptionBasis,
-        invoice.Lines
-            .OrderBy(l => l.Position)
-            .Select(l => new InvoiceLineDto(
-                l.Position, l.Name, l.Quantity, l.Unit, l.UnitNetPrice, l.VatRate.Code, l.NetAmount))
-            .ToList(),
-        invoice.VatSummary().Select(t => new VatRateTotalDto(t.VatRate.Code, t.Net, t.Vat, t.Gross, t.VatPln)).ToList(),
+        LinesOf(invoice.Lines),
+        TotalsOf(invoice.VatSummary()),
         invoice.NetTotal,
         invoice.VatTotal,
         invoice.GrossTotal,
@@ -85,7 +125,10 @@ public sealed record InvoiceDto(
             invoice.KsefStatus, invoice.KsefNumber?.Value, invoice.KsefAcceptedAt, invoice.KsefError, hasUpo, verificationUrl),
         invoice.PaidOn,
         ExchangeRateDto.From(invoice.ExchangeRate),
-        invoice.VatTotalPln);
+        invoice.VatTotalPln,
+        invoice.Kind,
+        CorrectionDto.From(invoice),
+        corrections ?? []);
 }
 
 /// <summary>The invoice's way into KSeF, for the invoice page.</summary>
@@ -114,4 +157,5 @@ public sealed record InvoiceSummaryDto(
     decimal GrossTotal,
     string Currency,
     KsefStatus KsefStatus,
-    DateOnly? PaidOn);
+    DateOnly? PaidOn,
+    InvoiceKind Kind = InvoiceKind.Regular);

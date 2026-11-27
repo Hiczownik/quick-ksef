@@ -69,26 +69,43 @@ internal sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
         builder.ComplexProperty(i => i.Seller, party => ConfigureParty(party, "Seller"));
         builder.ComplexProperty(i => i.Buyer, party => ConfigureParty(party, "Buyer"));
 
-        builder.OwnsMany(i => i.Lines, line =>
-        {
-            line.ToTable("InvoiceLines");
-            line.WithOwner().HasForeignKey("InvoiceId");
-
-            // Lines are replaced as a whole when a draft is saved, so they get a database-generated key
-            // instead of (InvoiceId, Position), which would clash between the old and the new lines.
-            line.Property<int>("Id");
-            line.HasKey("Id");
-
-            line.Property(l => l.Name).HasMaxLength(InvoiceLine.NameMaxLength);
-            line.Property(l => l.Unit).HasMaxLength(InvoiceLine.UnitMaxLength);
-            line.Property(l => l.Quantity).HasColumnType("decimal(18,6)");
-            line.Property(l => l.UnitNetPrice).HasColumnType(MoneyType);
-            line.Property(l => l.NetAmount).HasColumnType(MoneyType);
-            line.Property(l => l.VatRate)
-                .HasConversion(rate => rate.Code, code => VatRate.FromCode(code)!)
-                .HasMaxLength(2).IsUnicode(false);
-        });
+        builder.OwnsMany(i => i.Lines, line => ConfigureLine(line, "InvoiceLines"));
         builder.Navigation(i => i.Lines).HasField("_lines");
+
+        // Corrections: the lines as they were before, in their own table; the corrected invoice by id, kept as long
+        // as its corrections exist (issued invoices are never deleted anyway).
+        builder.Property(i => i.Kind).HasConversion<string>().HasMaxLength(20).IsUnicode(false);
+        builder.Property(i => i.CorrectionReason).HasMaxLength(Invoice.CorrectionReasonMaxLength);
+        builder.Property(i => i.CorrectedNumber).HasMaxLength(30).IsUnicode(false);
+        builder.Property(i => i.CorrectedKsefNumber)
+            .HasConversion(number => number!.Value, value => KsefNumber.Create(value).Value)
+            .HasMaxLength(KsefNumber.Length).IsFixedLength().IsUnicode(false);
+        builder.HasOne<Invoice>()
+            .WithMany()
+            .HasForeignKey(i => i.CorrectedInvoiceId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.OwnsMany(i => i.LinesBefore, line => ConfigureLine(line, "InvoiceLinesBefore"));
+        builder.Navigation(i => i.LinesBefore).HasField("_linesBefore");
+    }
+
+    private static void ConfigureLine(OwnedNavigationBuilder<Invoice, InvoiceLine> line, string table)
+    {
+        line.ToTable(table);
+        line.WithOwner().HasForeignKey("InvoiceId");
+
+        // Lines are replaced as a whole when a draft is saved, so they get a database-generated key
+        // instead of (InvoiceId, Position), which would clash between the old and the new lines.
+        line.Property<int>("Id");
+        line.HasKey("Id");
+
+        line.Property(l => l.Name).HasMaxLength(InvoiceLine.NameMaxLength);
+        line.Property(l => l.Unit).HasMaxLength(InvoiceLine.UnitMaxLength);
+        line.Property(l => l.Quantity).HasColumnType("decimal(18,6)");
+        line.Property(l => l.UnitNetPrice).HasColumnType(MoneyType);
+        line.Property(l => l.NetAmount).HasColumnType(MoneyType);
+        line.Property(l => l.VatRate)
+            .HasConversion(rate => rate.Code, code => VatRate.FromCode(code)!)
+            .HasMaxLength(2).IsUnicode(false);
     }
 
     private static void ConfigureParty(ComplexPropertyBuilder<InvoiceParty> party, string prefix)

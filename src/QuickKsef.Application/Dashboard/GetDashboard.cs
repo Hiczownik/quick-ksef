@@ -48,7 +48,8 @@ public sealed class GetDashboardHandler(IApplicationDbContext db, ICurrentUser c
 
         var mine = db.Invoices.AsNoTracking().Where(i => i.OwnerId == currentUser.Id);
         var issued = mine.Where(i => i.Status == InvoiceStatus.Issued);
-        var unpaid = issued.Where(i => i.PaidOn == null);
+        // Corrections change the month's sales (by their own issue date) but aren't paid on their own.
+        var unpaid = issued.Where(i => i.Kind == InvoiceKind.Regular && i.PaidOn == null);
         // The same rule as Invoice.IsOverdue, written so SQL Server can run it.
         var overdue = unpaid.Where(i => i.DueDate < today);
 

@@ -94,4 +94,21 @@ public sealed class InvoiceLine
             NetAmount = Grosz.Round(input.Quantity.Value * input.UnitNetPrice.Value),
         };
     }
+
+    /// <summary>The same line at another position: a correction copies the lines it corrects.</summary>
+    internal InvoiceLine CopyAt(int position) => new()
+    {
+        Position = position,
+        Name = Name,
+        Quantity = Quantity,
+        Unit = Unit,
+        UnitNetPrice = UnitNetPrice,
+        VatRate = VatRate,
+        NetAmount = NetAmount,
+    };
+
+    /// <summary>Same item, quantity, price and rate: what a correction compares to find out whether anything changed.</summary>
+    internal bool SameAs(InvoiceLine other) =>
+        Name == other.Name && Quantity == other.Quantity && Unit == other.Unit
+        && UnitNetPrice == other.UnitNetPrice && VatRate == other.VatRate;
 }

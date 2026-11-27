@@ -20,7 +20,14 @@ public sealed class GetInvoiceHandler(IApplicationDbContext db, ICurrentUser cur
         }
 
         var hasUpo = await db.KsefUpos.AnyAsync(u => u.InvoiceId == id, cancellationToken);
-        return InvoiceDto.From(invoice, hasUpo, await VerificationUrlAsync(invoice, cancellationToken));
+        var corrections = invoice.IsCorrection
+            ? []
+            : await db.Invoices.AsNoTracking()
+                .Where(i => i.CorrectedInvoiceId == id)
+                .OrderBy(i => i.CreatedAt)
+                .Select(i => new CorrectionSummaryDto(i.Id, i.Number, i.Status, i.IssueDate, i.GrossTotal))
+                .ToListAsync(cancellationToken);
+        return InvoiceDto.From(invoice, hasUpo, await VerificationUrlAsync(invoice, cancellationToken), corrections);
     }
 
     /// <summary>
