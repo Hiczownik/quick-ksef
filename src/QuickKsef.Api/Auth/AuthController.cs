@@ -9,7 +9,11 @@ namespace QuickKsef.Api.Auth;
 
 public sealed record AccessTokenResponse(string AccessToken, DateTimeOffset ExpiresAt);
 
-public sealed record CurrentUserResponse(Guid Id, string Email);
+/// <param name="DemoExpiresAt">Set for a demo account: when it's deleted.</param>
+public sealed record CurrentUserResponse(Guid Id, string Email, DateTimeOffset? DemoExpiresAt = null)
+{
+    public bool IsDemo => DemoExpiresAt is not null;
+}
 
 [Route("api/auth")]
 public sealed class AuthController(IAuthService authService) : ApiControllerBase
@@ -43,6 +47,21 @@ public sealed class AuthController(IAuthService authService) : ApiControllerBase
         }
 
         return Ok(IssueTokens(result.Value));
+    }
+
+    /// <summary>
+    /// "Try the demo": a fresh, private account with a year of sample invoices, logged in at once. It's deleted after
+    /// a day; nobody else sees what the visitor does in it.
+    /// </summary>
+    [HttpPost("demo")]
+    [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.Demo)]
+    [ProducesResponseType<AccessTokenResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> Demo(CancellationToken cancellationToken)
+    {
+        var result = await authService.StartDemoAsync(cancellationToken);
+        return result.IsSuccess ? Ok(IssueTokens(result.Value)) : ToProblem(result.Error!);
     }
 
     [HttpPost("refresh")]
@@ -90,8 +109,11 @@ public sealed class AuthController(IAuthService authService) : ApiControllerBase
     {
         var id = Guid.Parse(User.FindFirst(JwtRegisteredClaimNames.Sub)!.Value);
         var email = User.FindFirst(JwtRegisteredClaimNames.Email)?.Value ?? string.Empty;
+        var demoExpiresAt = User.FindFirst(AuthClaims.DemoExpires)?.Value is { } value
+            ? DateTimeOffset.Parse(value, System.Globalization.CultureInfo.InvariantCulture)
+            : (DateTimeOffset?)null;
 
-        return Ok(new CurrentUserResponse(id, email));
+        return Ok(new CurrentUserResponse(id, email, demoExpiresAt));
     }
 
     private AccessTokenResponse IssueTokens(AuthTokens tokens)

@@ -18,3 +18,10 @@ public sealed record AuthTokens(
     DateTimeOffset AccessTokenExpiresAt,
     string RefreshToken,
     DateTimeOffset RefreshTokenExpiresAt);
+
+/// <summary>Claims of our own in the access token.</summary>
+public static class AuthClaims
+{
+    /// <summary>On a demo account's tokens: when the account is deleted, so the app can say so.</summary>
+    public const string DemoExpires = "demo_expires";
+}

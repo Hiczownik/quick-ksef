@@ -17,6 +17,7 @@ Built with **.NET 10 (ASP.NET Core, EF Core, SQL Server)** and **Angular 22**. T
 - **Foreign currencies** with the NBP exchange rate the law requires, fixed when the invoice is issued; the VAT is also shown in PLN.
 - **Corrections** (faktura korygująca): items before and after, differences, their own KOR series; accepted by KSeF too.
 - **Payments and a dashboard**: mark invoices paid, see what's overdue, sales per month.
+- **Try the demo**: one click on the login page opens a private account with a year of sample invoices (deleted after 24 hours), no sign-up needed.
 
 | Invoice in KSeF | PDF with the QR code |
 |---|---|
@@ -143,8 +144,8 @@ Background jobs (sending to KSeF, status checks) run with Hangfire; in Developme
 ## Tests
 
 ```bash
-dotnet test                   # 261 backend tests; integration tests start SQL Server in Docker (Testcontainers)
-cd web && npm test            # 169 frontend tests (Vitest)
+dotnet test                   # 274 backend tests; integration tests start SQL Server in Docker (Testcontainers)
+cd web && npm test            # 175 frontend tests (Vitest)
 ```
 
 Every FA(3) XML the app writes is validated against the official schema, including in the tests; the official sample invoice from the Ministry is checked too. The end-to-end KSeF test talks to the real TEST environment (random test NIP, self-signed certificate), so it's skipped unless you ask for it:

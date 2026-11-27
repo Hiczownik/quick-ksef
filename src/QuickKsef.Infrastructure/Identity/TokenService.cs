@@ -4,6 +4,7 @@ using System.Text;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
+using QuickKsef.Application.Auth;
 using QuickKsef.Infrastructure.Persistence;
 
 namespace QuickKsef.Infrastructure.Identity;
@@ -30,6 +31,9 @@ internal sealed class TokenService(IOptions<JwtOptions> options, TimeProvider ti
                 new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
                 new Claim(JwtRegisteredClaimNames.Email, user.Email ?? string.Empty),
                 new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
+                .. user.DemoExpiresAt is { } demoExpiresAt
+                    ? [new Claim(AuthClaims.DemoExpires, demoExpiresAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture))]
+                    : Array.Empty<Claim>(),
             ]),
             SigningCredentials = new SigningCredentials(_options.CreateSigningKey(), SecurityAlgorithms.HmacSha256),
         };

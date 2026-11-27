@@ -18,11 +18,21 @@
 
   <span class="spacer"></span>
 
-  <span class="user">{{ user()?.email }}</span>
+  <span class="user">{{ user()?.isDemo ? 'Demo account' : user()?.email }}</span>
   <button mat-icon-button type="button" (click)="logout()" aria-label="Log out" title="Log out">
     <mat-icon>logout</mat-icon>
   </button>
 </mat-toolbar>
+
+@if (user()?.isDemo) {
+  <div class="demo-banner" role="note">
+    <span>
+      You're in a demo account with sample data. It's private to you and deleted
+      {{ user()?.demoExpiresAt | date: 'd MMM, HH:mm' }}.
+    </span>
+    <button mat-button type="button" (click)="createOwnAccount()">Create your own account</button>
+  </div>
+}
 
 <main class="content">
   <router-outlet />

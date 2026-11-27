@@ -5,6 +5,9 @@ import { firstValueFrom } from 'rxjs';
 export interface CurrentUser {
   readonly id: string;
   readonly email: string;
+  /** A "Try the demo" account: sample data, deleted at `demoExpiresAt`. */
+  readonly isDemo: boolean;
+  readonly demoExpiresAt: string | null;
 }
 
 export interface Credentials {
@@ -54,6 +57,14 @@ export class AuthService {
   async login(credentials: Credentials): Promise<void> {
     const response = await firstValueFrom(
       this.http.post<AccessTokenResponse>(`${AUTH_API}/login`, credentials, skipAuth()),
+    );
+    await this.startSession(response);
+  }
+
+  /** "Try the demo": a fresh private account with a year of sample invoices, logged in at once. */
+  async startDemo(): Promise<void> {
+    const response = await firstValueFrom(
+      this.http.post<AccessTokenResponse>(`${AUTH_API}/demo`, null, skipAuth()),
     );
     await this.startSession(response);
   }

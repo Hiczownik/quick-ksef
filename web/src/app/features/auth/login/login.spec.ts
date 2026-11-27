@@ -7,10 +7,14 @@ import { Login } from './login';
 describe('Login', () => {
   let fixture: ComponentFixture<Login>;
   let navigateByUrl: ReturnType<typeof vi.spyOn>;
-  const auth = { login: vi.fn<() => Promise<void>>() };
+  const auth = {
+    login: vi.fn<() => Promise<void>>(),
+    startDemo: vi.fn<() => Promise<void>>(),
+  };
 
   beforeEach(async () => {
     auth.login.mockReset().mockResolvedValue(undefined);
+    auth.startDemo.mockReset().mockResolvedValue(undefined);
     TestBed.configureTestingModule({
       imports: [Login],
       providers: [provideRouter([]), { provide: AuthService, useValue: auth }],
@@ -72,5 +76,28 @@ describe('Login', () => {
     await submit('not-an-email', '');
 
     expect(auth.login).not.toHaveBeenCalled();
+  });
+
+  it('starts a demo account and opens the dashboard', async () => {
+    (element().querySelector('button.try-demo') as HTMLButtonElement).click();
+    await fixture.whenStable();
+
+    expect(auth.startDemo).toHaveBeenCalled();
+    expect(navigateByUrl).toHaveBeenCalledWith('/');
+  });
+
+  it('says when the demo is not available', async () => {
+    auth.startDemo.mockRejectedValue(
+      new HttpErrorResponse({
+        status: HttpStatusCode.ServiceUnavailable,
+        error: { title: "The demo isn't available right now." },
+      }),
+    );
+
+    (element().querySelector('button.try-demo') as HTMLButtonElement).click();
+    await fixture.whenStable();
+
+    expect(element().querySelector('[role=alert]')?.textContent).toContain('demo');
+    expect(navigateByUrl).not.toHaveBeenCalled();
   });
 });

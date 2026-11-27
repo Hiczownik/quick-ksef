@@ -422,3 +422,14 @@ An issued invoice can't change; mistakes and later changes (discounts, returns) 
 - **Own numbering:** `KOR/2026/11/001`, a separate gap-free series per month.
 - **KSeF number:** fixed when the correction is issued. While the corrected invoice is on its way into KSeF its number isn't known, so issuing waits (409).
 - **What's left out, on purpose:** `TypKorekty` (optional; when a correction takes effect for VAT depends on why it's made, which the seller's accountant decides), corrections of buyer/seller data or dates, corrections of foreign-currency invoices (other rate rules), and payments on corrections (the dashboard counts a correction in the month's sales by its own issue date, but unpaid/overdue stay on the invoice).
+
+## "Try the demo": a private, throwaway account per visitor
+
+A recruiter won't register and set up a company to look at an app. "Try the demo" on the login page creates an account with a year of sample data and logs into it at once.
+
+- **One fresh account per click**, not a shared one: visitors can issue, delete and send to KSeF without seeing each other's changes, and no nightly reset is needed.
+- **The sample data is built with the domain's own methods** (`CreateDraft`, `Issue`, `MarkAsPaid`, `CreateCorrectionDraft`), so it obeys every rule real data does: gap-free numbers, VAT rounding, correction differences. Fictional names, random valid NIPs (they must not collide in KSeF TEST, which everyone shares), nothing pre-sent to KSeF: the visitor connects to KSeF TEST in one click and sends an invoice for real.
+- **Deleted after 24 hours, when the next demo starts**, not by a timer: an hourly cleanup job would wake the serverless database every hour (see "The database must be allowed to sleep"). The user row is deleted and the database cascades to the company, contractors and invoices; corrections go first, as they reference their invoice with a restricting key.
+- **No password**: a demo account is reachable only through the tokens issued when it's created. Its address is in the reserved `.invalid` domain, so it can never receive mail.
+- **Limits**: 5 demos per hour per IP and at most 200 active at once (`Demo` and `RateLimiting` settings), so clicks can't fill the database.
+- **The app says it's a demo**: the access token carries a `demo_expires` claim, `/api/auth/me` returns it, and a banner shows when the account ends, with a way to create a real one.
