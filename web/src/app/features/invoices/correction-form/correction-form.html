@@ -1,0 +1,96 @@
+@if (loading()) {
+  <mat-progress-bar mode="indeterminate" />
+}
+
+@if (blocker(); as message) {
+  <p class="notice">{{ message }} <a routerLink="/invoices">Back to invoices</a></p>
+}
+
+@if (correction(); as inv) {
+  <form [formGroup]="form" (ngSubmit)="save()">
+    <h1>Correction of {{ inv.correction?.correctedNumber }}</h1>
+
+    @for (message of errors(); track message) {
+      <p class="form-error" role="alert">{{ message }}</p>
+    }
+
+    <mat-card appearance="outlined">
+      <mat-card-content>
+        <p class="corrects">
+          Corrects invoice
+          <a [routerLink]="['/invoices', inv.correction?.correctedInvoiceId]">{{
+            inv.correction?.correctedNumber
+          }}</a>
+          of {{ inv.correction?.correctedIssueDate }} for <strong>{{ inv.buyer.name }}</strong>.
+          Only the items can change; the parties and dates stay as on the invoice.
+        </p>
+        <mat-form-field class="reason">
+          <mat-label>Reason for the correction</mat-label>
+          <input matInput formControlName="correctionReason" />
+          <mat-hint>Printed on the correction, e.g. "Rabat 10%" or "Zwrot towaru".</mat-hint>
+          <mat-error>{{ errorMessage(form.controls.correctionReason) }}</mat-error>
+        </mat-form-field>
+      </mat-card-content>
+    </mat-card>
+
+    <h2>Before the correction</h2>
+    <app-lines-table [lines]="inv.correction?.linesBefore ?? []" />
+
+    <h2>After the correction</h2>
+    <p class="hint">
+      Change quantities or prices, add or remove items. Remove every item to cancel the invoice.
+    </p>
+    <app-invoice-lines [lines]="lines" [nets]="after().lineNets" [minLines]="noLines" />
+
+    @if (hasExemptLine()) {
+      <mat-form-field class="exemption">
+        <mat-label>VAT exemption basis</mat-label>
+        <input matInput formControlName="vatExemptionBasis" />
+        <mat-error>{{ errorMessage(form.controls.vatExemptionBasis) }}</mat-error>
+      </mat-form-field>
+    }
+
+    <section class="difference" aria-label="Difference" aria-live="polite">
+      <table>
+        <thead>
+          <tr>
+            <th></th>
+            <th>Net</th>
+            <th>VAT</th>
+            <th>Gross</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th>Before</th>
+            <td>{{ formatGrosze(before().net) }}</td>
+            <td>{{ formatGrosze(before().vat) }}</td>
+            <td>{{ formatGrosze(before().gross) }}</td>
+          </tr>
+          <tr>
+            <th>After</th>
+            <td>{{ formatGrosze(after().net) }}</td>
+            <td>{{ formatGrosze(after().vat) }}</td>
+            <td>{{ formatGrosze(after().gross) }}</td>
+          </tr>
+        </tbody>
+        <tfoot>
+          <tr>
+            <th>Difference</th>
+            <td>{{ formatGrosze(difference().net) }}</td>
+            <td>{{ formatGrosze(difference().vat) }}</td>
+            <td>{{ formatGrosze(difference().gross) }}</td>
+          </tr>
+        </tfoot>
+      </table>
+      <p class="outcome">
+        <strong>{{ differenceLabel() }}</strong>
+      </p>
+    </section>
+
+    <div class="actions">
+      <a mat-button [routerLink]="['/invoices', inv.id]">Cancel</a>
+      <button mat-flat-button type="submit" [disabled]="saving()">Save correction</button>
+    </div>
+  </form>
+}

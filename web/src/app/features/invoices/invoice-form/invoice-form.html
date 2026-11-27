@@ -81,72 +81,7 @@
     </mat-card>
 
     <h2>Items</h2>
-    <div class="lines" formArrayName="lines">
-      @for (line of lines.controls; track line; let i = $index) {
-        <div class="line" [formGroupName]="i">
-          <span class="position">{{ i + 1 }}.</span>
-
-          <mat-form-field class="name">
-            <mat-label>Product or service</mat-label>
-            <input matInput formControlName="name" />
-            <mat-error>{{ errorMessage(line.controls.name) }}</mat-error>
-          </mat-form-field>
-
-          <mat-form-field class="quantity">
-            <mat-label>Quantity</mat-label>
-            <input matInput formControlName="quantity" inputmode="decimal" />
-            <mat-error>{{ errorMessage(line.controls.quantity) }}</mat-error>
-          </mat-form-field>
-
-          <mat-form-field class="unit">
-            <mat-label>Unit</mat-label>
-            <input matInput formControlName="unit" />
-            <mat-error>{{ errorMessage(line.controls.unit) }}</mat-error>
-          </mat-form-field>
-
-          <mat-form-field class="price">
-            <mat-label>Net price</mat-label>
-            <input matInput formControlName="unitNetPrice" inputmode="decimal" />
-            <mat-error>{{ errorMessage(line.controls.unitNetPrice) }}</mat-error>
-          </mat-form-field>
-
-          <mat-form-field class="vat">
-            <mat-label>VAT</mat-label>
-            <mat-select formControlName="vatRate" class="vat-select">
-              @for (rate of vatRates; track rate.code) {
-                <mat-option [value]="rate.code">{{ rate.label }}</mat-option>
-              }
-            </mat-select>
-          </mat-form-field>
-
-          <output class="net" [attr.aria-label]="'Net value of item ' + (i + 1)">
-            {{ lineNetText(i) }}
-          </output>
-
-          <button
-            mat-icon-button
-            type="button"
-            class="remove"
-            (click)="removeLine(i)"
-            [disabled]="lines.length === 1"
-            [attr.aria-label]="'Remove item ' + (i + 1)"
-            matTooltip="Remove item"
-          >
-            <mat-icon>delete</mat-icon>
-          </button>
-        </div>
-      }
-    </div>
-
-    <button
-      mat-stroked-button
-      type="button"
-      (click)="addLine()"
-      [disabled]="lines.length >= maxLines"
-    >
-      <mat-icon>add</mat-icon>
-      Add item
-    </button>
+    <app-invoice-lines [lines]="lines" [nets]="totals().lineNets" />
 
     @if (hasExemptLine()) {
       <mat-form-field class="exemption">

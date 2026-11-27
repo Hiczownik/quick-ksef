@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { todayInPoland } from '../../shared/dates';
-import { Invoice, InvoiceStatus, PaymentFilter } from './invoices.service';
+import { Invoice, InvoiceKind, InvoiceStatus, PaymentFilter } from './invoices.service';
 
 /** Where an issued invoice's payment stands. The same three values as the list's payment filter. */
 export const PaymentState = PaymentFilter;
@@ -12,16 +12,22 @@ const LABELS: Readonly<Record<PaymentState, string>> = {
   Overdue: 'Overdue',
 };
 
+/** What the payment state is worked out from; `kind` is missing on old rows and means a regular invoice. */
+type PaymentFacts = Pick<Invoice, 'status' | 'paidOn' | 'dueDate'> & {
+  readonly kind?: InvoiceKind;
+};
+
 /**
- * The payment state of an invoice, or null for a draft (not an invoice yet, nothing to pay).
+ * The payment state of an invoice, or null for a draft (not an invoice yet, nothing to pay) and for a correction
+ * (payments are tracked on the invoice it corrects).
  * Overdue is the API's rule too (Invoice.IsOverdue): unpaid after the due date, counted in Polish calendar days.
  * Dates are "yyyy-MM-dd" strings, so comparing them as text compares the days.
  */
 export function paymentStateOf(
-  invoice: Pick<Invoice, 'status' | 'paidOn' | 'dueDate'>,
+  invoice: PaymentFacts,
   today: string = todayInPoland(),
 ): PaymentState | null {
-  if (invoice.status !== InvoiceStatus.Issued) {
+  if (invoice.status !== InvoiceStatus.Issued || invoice.kind === InvoiceKind.Correction) {
     return null;
   }
   if (invoice.paidOn) {
@@ -59,7 +65,7 @@ export function paymentStateOf(
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PaymentStatusBadge {
-  readonly invoice = input.required<Pick<Invoice, 'status' | 'paidOn' | 'dueDate'>>();
+  readonly invoice = input.required<PaymentFacts>();
 
   protected readonly state = computed(() => paymentStateOf(this.invoice()));
 

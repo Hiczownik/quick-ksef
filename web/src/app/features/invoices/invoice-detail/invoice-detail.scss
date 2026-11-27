@@ -228,3 +228,30 @@ tbody tr + tr td {
     width: 100%;
   }
 }
+
+// A correction: which invoice it corrects, under the title.
+.corrects {
+  margin: -8px 0 0;
+  color: var(--mat-sys-on-surface-variant);
+
+  a {
+    color: var(--mat-sys-primary);
+  }
+}
+
+// An invoice's corrections, at the end of its page.
+.corrections {
+  h2 {
+    margin: 0 0 4px;
+    font: var(--mat-sys-title-small);
+  }
+
+  ul {
+    margin: 0;
+    padding-left: 20px;
+  }
+
+  a {
+    color: var(--mat-sys-primary);
+  }
+}

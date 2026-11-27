@@ -1,13 +1,14 @@
 import { HttpErrorResponse, HttpStatusCode } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { of } from 'rxjs';
 import { textOf } from '../../../../testing/form-helpers';
 import { formatAmount } from '../../../shared/money/decimal';
 import {
   DownloadedFile,
   Invoice,
+  InvoiceKind,
   InvoicesService,
   InvoiceStatus,
   KsefStatus,
@@ -62,6 +63,9 @@ const DRAFT: Invoice = {
   paidOn: null,
   exchangeRate: null,
   vatTotalPln: null,
+  kind: InvoiceKind.Regular,
+  correction: null,
+  corrections: [],
 };
 
 const ISSUED: Invoice = {
@@ -96,6 +100,7 @@ describe('InvoiceDetail', () => {
     sendToKsef: vi.fn<(id: string) => Promise<Invoice>>(),
     markPaid: vi.fn<(id: string, paidOn: string) => Promise<Invoice>>(),
     markUnpaid: vi.fn<(id: string) => Promise<Invoice>>(),
+    createCorrection: vi.fn<(id: string) => Promise<Invoice>>(),
   };
   /** The confirm dialog answers "yes" unless a test says otherwise. */
   const dialogAnswer = { value: true };
@@ -140,11 +145,11 @@ describe('InvoiceDetail', () => {
     expect(buttonTexts(fixture)).toEqual(['Preview PDF', 'Edit', 'Delete', 'Issue']);
   });
 
-  it('offers only the PDF for an issued invoice', async () => {
+  it('offers the PDF, the XML and a correction for an issued invoice', async () => {
     await render(ISSUED);
 
     expect(textOf(fixture, 'h1')).toBe('Invoice FV/2026/11/001');
-    expect(buttonTexts(fixture)).toEqual(['Download PDF', 'XML (KSeF)']);
+    expect(buttonTexts(fixture)).toEqual(['Download PDF', 'XML (KSeF)', 'Correct']);
   });
 
   it('issues the draft after confirmation and shows its number', async () => {
@@ -404,6 +409,112 @@ describe('InvoiceDetail', () => {
 
       expect((fixture.nativeElement as HTMLElement).querySelector('.exchange-rate')).toBeNull();
       expect(textOf(fixture, '.totals thead')).not.toContain('VAT in PLN');
+    });
+  });
+
+  describe('corrections', () => {
+    const DIFFERENCE = -369;
+    const BEFORE_NET = 1500;
+    const AFTER_NET = 1200;
+    const HOURS = 10;
+    const OLD_PRICE = 150;
+    const NEW_PRICE = 120;
+    const CORRECTION: Invoice = {
+      ...ISSUED,
+      id: 'correction-id',
+      number: 'KOR/2026/11/001',
+      kind: InvoiceKind.Correction,
+      grossTotal: DIFFERENCE,
+      lines: [
+        {
+          position: 1,
+          name: 'Programowanie',
+          quantity: HOURS,
+          unit: 'h',
+          unitNetPrice: NEW_PRICE,
+          vatRate: '23',
+          netAmount: AFTER_NET,
+        },
+      ],
+      correction: {
+        correctedInvoiceId: ISSUED.id,
+        correctedNumber: 'FV/2026/11/001',
+        correctedIssueDate: '2026-11-26',
+        correctedKsefNumber: null,
+        reason: 'Rabat',
+        linesBefore: [
+          {
+            position: 1,
+            name: 'Programowanie',
+            quantity: HOURS,
+            unit: 'h',
+            unitNetPrice: OLD_PRICE,
+            vatRate: '23',
+            netAmount: BEFORE_NET,
+          },
+        ],
+        summaryBefore: [],
+        summaryAfter: [],
+      },
+    };
+
+    it('starts a correction and opens it for editing', async () => {
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+      invoices.createCorrection.mockResolvedValue({ ...CORRECTION, status: InvoiceStatus.Draft });
+      await render(ISSUED);
+
+      clickAction('Correct');
+      await fixture.whenStable();
+
+      expect(invoices.createCorrection).toHaveBeenCalledWith(ISSUED.id);
+      expect(navigate).toHaveBeenCalledWith('/invoices/correction-id/correction');
+    });
+
+    it('shows what a correction corrects, the items before and after, and the refund', async () => {
+      await render(CORRECTION);
+      const element = fixture.nativeElement as HTMLElement;
+
+      expect(textOf(fixture, 'h1')).toBe('Correction KOR/2026/11/001');
+      expect(textOf(fixture, '.corrects')).toContain(
+        'Corrects invoice FV/2026/11/001 of 2026-11-26',
+      );
+      expect(textOf(fixture, '.corrects')).toContain('Reason: Rabat');
+      const captions = Array.from(element.querySelectorAll('app-lines-table caption'), (c) =>
+        c.textContent?.trim(),
+      );
+      expect(captions).toEqual(['Before the correction', 'After the correction']);
+      expect(textOf(fixture, '.totals tfoot')).toContain('Difference');
+      expect(textOf(fixture, '.to-pay')).toContain('To refund');
+      expect(element.querySelector('section.payment')).toBeNull();
+      expect(buttonTexts(fixture)).not.toContain('Correct');
+    });
+
+    it('edits a draft correction in the correction form', async () => {
+      await render({ ...CORRECTION, number: null, status: InvoiceStatus.Draft });
+
+      const edit = (fixture.nativeElement as HTMLElement).querySelector<HTMLAnchorElement>(
+        '.actions a',
+      );
+      expect(edit?.getAttribute('href')).toBe('/invoices/correction-id/correction');
+      expect(textOf(fixture, 'h1')).toBe('Draft correction');
+    });
+
+    it('lists the corrections of an invoice', async () => {
+      await render({
+        ...ISSUED,
+        corrections: [
+          {
+            id: 'correction-id',
+            number: 'KOR/2026/11/001',
+            status: InvoiceStatus.Issued,
+            issueDate: '2026-11-27',
+            grossTotal: DIFFERENCE,
+          },
+        ],
+      });
+
+      expect(textOf(fixture, '.corrections li')).toContain('KOR/2026/11/001');
+      expect(textOf(fixture, '.corrections li')).toContain('of 2026-11-27');
     });
   });
 });

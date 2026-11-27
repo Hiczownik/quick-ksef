@@ -32,6 +32,7 @@ import { VAT_RATES } from '../invoice-totals';
 import { InvoiceStatusBadge } from '../invoice-status';
 import {
   Invoice,
+  InvoiceKind,
   InvoiceParty,
   InvoicesService,
   InvoiceStatus,
@@ -42,6 +43,7 @@ import {
 } from '../invoices.service';
 import { KSEF_MESSAGES, KSEF_TONES } from '../ksef-status';
 import { PaymentState, paymentStateOf, PaymentStatusBadge } from '../payment-status';
+import { LinesTable } from '../invoice-lines/lines-table';
 
 /** How often the page asks the API again while a background job is sending the invoice to KSeF. */
 export const KSEF_POLL_INTERVAL_MS = 2000;
@@ -83,6 +85,7 @@ const PAYMENT_LABELS: Readonly<Record<PaymentMethod, string>> = {
     ReactiveFormsModule,
     InvoiceStatusBadge,
     PaymentStatusBadge,
+    LinesTable,
   ],
   templateUrl: './invoice-detail.html',
   styleUrl: './invoice-detail.scss',
@@ -147,8 +150,23 @@ export class InvoiceDetail implements OnInit {
   constructor() {
     inject(DestroyRef).onDestroy(() => (this.destroyed = true));
   }
+  protected readonly isCorrection = computed(() => this.invoice()?.kind === InvoiceKind.Correction);
+  /** Issued PLN invoices can be corrected (corrections of foreign-currency invoices aren't supported yet). */
+  protected readonly canCorrect = computed(() => {
+    const invoice = this.invoice();
+    return (
+      invoice?.status === InvoiceStatus.Issued &&
+      invoice.kind === InvoiceKind.Regular &&
+      invoice.currency === PLN
+    );
+  });
+  protected readonly absolute = Math.abs;
+
   protected readonly title = computed(() => {
     const invoice = this.invoice();
+    if (this.isCorrection()) {
+      return invoice?.number ? `Correction ${invoice.number}` : 'Draft correction';
+    }
     return invoice?.number ? `Invoice ${invoice.number}` : 'Draft invoice';
   });
 
@@ -242,7 +260,8 @@ export class InvoiceDetail implements OnInit {
       await this.run(async () => {
         const issued = await this.invoices.issue(this.id());
         this.invoice.set(issued);
-        this.notifier.show(`Invoice ${issued.number} issued.`);
+        const what = issued.kind === InvoiceKind.Correction ? 'Correction' : 'Invoice';
+        this.notifier.show(`${what} ${issued.number} issued.`);
       });
     }
   }
@@ -261,6 +280,14 @@ export class InvoiceDetail implements OnInit {
         await this.router.navigateByUrl('/invoices');
       });
     }
+  }
+
+  /** Starts a correction (a draft with the invoice's current items) and opens it for editing. */
+  protected async correct(): Promise<void> {
+    await this.run(async () => {
+      const correction = await this.invoices.createCorrection(this.id());
+      await this.router.navigateByUrl(`/invoices/${correction.id}/correction`);
+    });
   }
 
   protected async downloadPdf(): Promise<void> {
