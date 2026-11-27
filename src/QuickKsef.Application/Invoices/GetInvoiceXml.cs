@@ -18,7 +18,10 @@ public interface IInvoiceXmlWriter
 
 public sealed record InvoiceXml(string FileName, byte[] Content);
 
-/// <summary>The FA(3) XML of an issued invoice, to download and inspect. Drafts have no number yet, so no XML.</summary>
+/// <summary>
+/// The FA(3) XML of an issued invoice, to download and inspect. Drafts have no number yet, so no XML.
+/// Once the invoice has been sent to KSeF it's the file that was sent, the one KSeF and the QR code refer to.
+/// </summary>
 public sealed class GetInvoiceXmlHandler(
     IApplicationDbContext db,
     ICurrentUser currentUser,
@@ -40,7 +43,11 @@ public sealed class GetInvoiceXmlHandler(
             return InvoiceErrors.NotIssued;
         }
 
-        var xml = writer.WriteFa3(invoice, timeProvider.GetUtcNow());
+        var sent = await db.KsefInvoiceFiles.AsNoTracking()
+            .Where(f => f.InvoiceId == id)
+            .Select(f => f.Content)
+            .SingleOrDefaultAsync(cancellationToken);
+        var xml = sent ?? writer.WriteFa3(invoice, timeProvider.GetUtcNow());
         return new InvoiceXml($"{invoice.Number!.Replace('/', '_')}.xml", xml);
     }
 }

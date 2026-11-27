@@ -19,6 +19,8 @@ public interface IApplicationDbContext
 
     DbSet<KsefUpo> KsefUpos { get; }
 
+    DbSet<KsefInvoiceFile> KsefInvoiceFiles { get; }
+
     /// <summary>Used to start a retry from a clean state after a concurrency conflict.</summary>
     ChangeTracker ChangeTracker { get; }
 

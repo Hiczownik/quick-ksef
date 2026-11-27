@@ -34,6 +34,11 @@ export interface KsefInfo {
   /** Why the last attempt failed or KSeF rejected the invoice. */
   readonly error: string | null;
   readonly hasUpo: boolean;
+  /**
+   * The link in the invoice's QR verification code (KOD I), on the Ministry's site: shows whether the invoice is in
+   * KSeF, unchanged. Set once the invoice has been sent and KSeF hasn't rejected it.
+   */
+  readonly verificationUrl: string | null;
 }
 
 export interface InvoiceParty {

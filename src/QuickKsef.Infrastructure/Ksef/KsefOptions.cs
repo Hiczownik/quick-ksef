@@ -35,4 +35,15 @@ public sealed class KsefOptions
         KsefEnvironment.Production => new Uri("https://api.ksef.mf.gov.pl/v2/"),
         _ => throw new InvalidOperationException("The fake KSeF client has no address."),
     };
+
+    /// <summary>
+    /// Where the QR verification codes point, per environment (kody-qr.md). The fake has none of its own; its links
+    /// point at TEST, which won't know the invoice.
+    /// </summary>
+    public Uri VerificationAddress => Environment switch
+    {
+        KsefEnvironment.Demo => new Uri("https://qr-demo.ksef.mf.gov.pl/"),
+        KsefEnvironment.Production => new Uri("https://qr.ksef.mf.gov.pl/"),
+        _ => new Uri("https://qr-test.ksef.mf.gov.pl/"),
+    };
 }

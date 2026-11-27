@@ -13,7 +13,8 @@ public class InvoicePdfGeneratorTests
     private static InvoiceDto Invoice(
         InvoiceStatus status = InvoiceStatus.Issued,
         PaymentMethod paymentMethod = PaymentMethod.Transfer,
-        string? exemptionBasis = null) => new(
+        string? exemptionBasis = null,
+        KsefInfoDto? ksef = null) => new(
         Guid.NewGuid(),
         status == InvoiceStatus.Issued ? "FV/2026/11/001" : null,
         status,
@@ -34,7 +35,11 @@ public class InvoicePdfGeneratorTests
         1650m,
         345m,
         1995m,
-        new KsefInfoDto(KsefStatus.NotSent, null, null, null, HasUpo: false));
+        ksef ?? new KsefInfoDto(KsefStatus.NotSent, null, null, null, HasUpo: false));
+
+    private const string KsefNumber = "5260250274-20261125-0100001AF629-AF";
+    private static readonly Uri VerificationUrl =
+        new("https://qr-test.ksef.mf.gov.pl/invoice/5260250274/25-11-2026/UtQp9Gpc51y-u3xApZjIjgkpZ01js-J8KflSPW8WzIE");
 
     private static string TextOf(InvoiceDto invoice)
     {
@@ -90,5 +95,43 @@ public class InvoicePdfGeneratorTests
 
         Assert.Contains("PROJEKT – NIE JEST FAKTURĄ", text, StringComparison.Ordinal);
         Assert.DoesNotContain("Faktura VAT", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Invoice_in_ksef_has_its_verification_code_with_the_ksef_number_under_it()
+    {
+        var text = TextOf(Invoice(ksef: new KsefInfoDto(
+            KsefStatus.Accepted, KsefNumber, DateTimeOffset.UtcNow, null, HasUpo: true, VerificationUrl)));
+
+        Assert.Contains("Faktura w KSeF", text, StringComparison.Ordinal);
+        Assert.Contains(KsefNumber, text, StringComparison.Ordinal);
+        Assert.Contains(VerificationUrl.AbsoluteUri, text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Invoice_waiting_for_its_ksef_number_says_offline_under_the_code()
+    {
+        var text = TextOf(Invoice(ksef: new KsefInfoDto(
+            KsefStatus.Sent, null, null, null, HasUpo: false, VerificationUrl)));
+
+        Assert.Contains("OFFLINE", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Invoice_not_in_ksef_has_no_verification_code()
+    {
+        Assert.DoesNotContain("Faktura w KSeF", TextOf(Invoice()), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Verification_code_is_a_clickable_link_too()
+    {
+        var pdf = new InvoicePdfGenerator().Generate(Invoice(ksef: new KsefInfoDto(
+            KsefStatus.Accepted, KsefNumber, DateTimeOffset.UtcNow, null, HasUpo: true, VerificationUrl)));
+        using var document = PdfDocument.Open(pdf);
+
+        var links = document.GetPages().SelectMany(p => p.GetHyperlinks()).Select(l => l.Uri);
+
+        Assert.Contains(VerificationUrl.AbsoluteUri, links);
     }
 }

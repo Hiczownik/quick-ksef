@@ -25,6 +25,8 @@ public class QuickKsefDbContext(DbContextOptions<QuickKsefDbContext> options)
 
     public DbSet<KsefUpo> KsefUpos => Set<KsefUpo>();
 
+    public DbSet<KsefInvoiceFile> KsefInvoiceFiles => Set<KsefInvoiceFile>();
+
     /// <summary>Data Protection keys (used to encrypt KSeF tokens), so they survive restarts and deployments.</summary>
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 

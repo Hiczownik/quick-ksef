@@ -56,6 +56,7 @@ const DRAFT: Invoice = {
     acceptedAt: null,
     error: null,
     hasUpo: false,
+    verificationUrl: null,
   },
 };
 
@@ -220,6 +221,32 @@ describe('InvoiceDetail', () => {
       expect(invoices.sendToKsef).toHaveBeenCalledWith(ISSUED.id);
       expect(textOf(fixture, '.ksef-number')).toBe(KSEF_NUMBER);
       expect(ksefButtons()).toEqual(['UPO']);
+    });
+
+    it('links to the KSeF verification page of an invoice in KSeF, in a new tab', async () => {
+      const verificationUrl =
+        'https://qr-test.ksef.mf.gov.pl/invoice/5260250274/26-11-2026/UtQp9Gpc51y-u3xApZjIjgkpZ01js-J8KflSPW8WzIE';
+      await render(
+        withKsef({
+          status: KsefStatus.Accepted,
+          ksefNumber: KSEF_NUMBER,
+          hasUpo: true,
+          verificationUrl,
+        }),
+      );
+
+      const link = (fixture.nativeElement as HTMLElement).querySelector<HTMLAnchorElement>(
+        'a.ksef-verify',
+      );
+      expect(link?.href).toBe(verificationUrl);
+      expect(link?.target).toBe('_blank');
+      expect(link?.rel).toBe('noopener noreferrer');
+    });
+
+    it('has no verification link before the invoice is in KSeF', async () => {
+      await render(ISSUED);
+
+      expect((fixture.nativeElement as HTMLElement).querySelector('a.ksef-verify')).toBeNull();
     });
 
     it('offers to send again when KSeF could not be reached', async () => {

@@ -46,7 +46,8 @@ public sealed record InvoiceDto(
     KsefInfoDto Ksef)
 {
     /// <param name="hasUpo">Whether the UPO is stored; it's in its own table, so the caller looks it up.</param>
-    public static InvoiceDto From(Invoice invoice, bool hasUpo = false) => new(
+    /// <param name="verificationUrl">The KSeF verification link (KOD I), when the invoice is in KSeF.</param>
+    public static InvoiceDto From(Invoice invoice, bool hasUpo = false, Uri? verificationUrl = null) => new(
         invoice.Id,
         invoice.Number,
         invoice.Status,
@@ -68,7 +69,8 @@ public sealed record InvoiceDto(
         invoice.NetTotal,
         invoice.VatTotal,
         invoice.GrossTotal,
-        new KsefInfoDto(invoice.KsefStatus, invoice.KsefNumber?.Value, invoice.KsefAcceptedAt, invoice.KsefError, hasUpo));
+        new KsefInfoDto(
+            invoice.KsefStatus, invoice.KsefNumber?.Value, invoice.KsefAcceptedAt, invoice.KsefError, hasUpo, verificationUrl));
 }
 
 /// <summary>The invoice's way into KSeF, for the invoice page.</summary>
@@ -77,7 +79,12 @@ public sealed record KsefInfoDto(
     string? KsefNumber,
     DateTimeOffset? AcceptedAt,
     string? Error,
-    bool HasUpo);
+    bool HasUpo,
+    /// <summary>
+    /// The link in the invoice's QR verification code (KOD I): anyone can check the invoice in KSeF with it.
+    /// Set once the invoice file has been sent and KSeF hasn't rejected it.
+    /// </summary>
+    Uri? VerificationUrl = null);
 
 /// <summary>One row of the invoice list.</summary>
 public sealed record InvoiceSummaryDto(

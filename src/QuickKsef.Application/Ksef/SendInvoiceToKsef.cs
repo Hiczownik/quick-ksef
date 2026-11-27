@@ -120,6 +120,9 @@ public sealed partial class SendInvoiceToKsefJob(
         }
 
         invoice.MarkSentToKsef(submission.SessionReferenceNumber, submission.InvoiceReferenceNumber);
+        // The XML can't be written again identically (its header holds the time it was made), and KSeF knows the
+        // invoice by this file's hash: the buyer's download and the QR code must use exactly this file.
+        db.KsefInvoiceFiles.Add(KsefInvoiceFile.Create(invoice.Id, xml, timeProvider.GetUtcNow()));
         await db.SaveChangesAsync(cancellationToken);
         jobs.CheckKsefStatus(invoiceId, attempt: 1, KsefJobSupport.FirstStatusCheckDelay);
     }
