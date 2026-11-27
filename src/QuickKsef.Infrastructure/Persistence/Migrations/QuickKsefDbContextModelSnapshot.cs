@@ -301,6 +301,27 @@ namespace QuickKsef.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("CorrectedInvoiceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly?>("CorrectedIssueDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("CorrectedKsefNumber")
+                        .HasMaxLength(35)
+                        .IsUnicode(false)
+                        .HasColumnType("char(35)")
+                        .IsFixedLength();
+
+                    b.Property<string>("CorrectedNumber")
+                        .HasMaxLength(30)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<string>("CorrectionReason")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
 
@@ -322,6 +343,12 @@ namespace QuickKsef.Infrastructure.Persistence.Migrations
 
                     b.Property<DateOnly?>("IssueDate")
                         .HasColumnType("date");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)");
 
                     b.Property<DateTimeOffset?>("KsefAcceptedAt")
                         .HasColumnType("datetimeoffset");
@@ -497,6 +524,8 @@ namespace QuickKsef.Infrastructure.Persistence.Migrations
                         });
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CorrectedInvoiceId");
 
                     b.HasIndex("OwnerId", "Number")
                         .IsUnique()
@@ -725,6 +754,11 @@ namespace QuickKsef.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("QuickKsef.Domain.Invoices.Invoice", b =>
                 {
+                    b.HasOne("QuickKsef.Domain.Invoices.Invoice", null)
+                        .WithMany()
+                        .HasForeignKey("CorrectedInvoiceId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("QuickKsef.Infrastructure.Persistence.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("OwnerId")
@@ -817,9 +851,60 @@ namespace QuickKsef.Infrastructure.Persistence.Migrations
                                 .HasForeignKey("InvoiceId");
                         });
 
+                    b.OwnsMany("QuickKsef.Domain.Invoices.InvoiceLine", "LinesBefore", b1 =>
+                        {
+                            b1.Property<int>("Id")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("int");
+
+                            SqlServerPropertyBuilderExtensions.UseIdentityColumn(b1.Property<int>("Id"));
+
+                            b1.Property<Guid>("InvoiceId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<string>("Name")
+                                .IsRequired()
+                                .HasMaxLength(256)
+                                .HasColumnType("nvarchar(256)");
+
+                            b1.Property<decimal>("NetAmount")
+                                .HasColumnType("decimal(18,2)");
+
+                            b1.Property<int>("Position")
+                                .HasColumnType("int");
+
+                            b1.Property<decimal>("Quantity")
+                                .HasColumnType("decimal(18,6)");
+
+                            b1.Property<string>("Unit")
+                                .IsRequired()
+                                .HasMaxLength(20)
+                                .HasColumnType("nvarchar(20)");
+
+                            b1.Property<decimal>("UnitNetPrice")
+                                .HasColumnType("decimal(18,2)");
+
+                            b1.Property<string>("VatRate")
+                                .IsRequired()
+                                .HasMaxLength(2)
+                                .IsUnicode(false)
+                                .HasColumnType("varchar(2)");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("InvoiceId");
+
+                            b1.ToTable("InvoiceLinesBefore", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("InvoiceId");
+                        });
+
                     b.Navigation("ExchangeRate");
 
                     b.Navigation("Lines");
+
+                    b.Navigation("LinesBefore");
                 });
 
             modelBuilder.Entity("QuickKsef.Domain.Invoices.KsefInvoiceFile", b =>

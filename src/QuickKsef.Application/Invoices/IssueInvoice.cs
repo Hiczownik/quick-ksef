@@ -42,6 +42,7 @@ public sealed class IssueInvoiceHandler(
             var lastNumber = await db.Invoices
                 .Where(i => i.OwnerId == currentUser.Id
                     && i.Status == InvoiceStatus.Issued
+                    && i.Kind == invoice.Kind
                     && i.IssueDate >= monthStart
                     && i.IssueDate < nextMonthStart)
                 .MaxAsync(i => i.SequenceNumber, cancellationToken) ?? 0;
@@ -58,7 +59,23 @@ public sealed class IssueInvoiceHandler(
                 rate = fetched.Value;
             }
 
-            var issued = invoice.Issue(today, lastNumber + 1, rate);
+            Result issued;
+            if (invoice.IsCorrection)
+            {
+                var original = await db.Invoices.AsNoTracking()
+                    .SingleAsync(i => i.Id == invoice.CorrectedInvoiceId, cancellationToken);
+                if (!invoice.StartsFrom(await Corrections.CurrentLinesAsync(db, original, cancellationToken)))
+                {
+                    return InvoiceErrors.CorrectionOutdated;
+                }
+
+                issued = invoice.IssueCorrection(today, lastNumber + 1, original);
+            }
+            else
+            {
+                issued = invoice.Issue(today, lastNumber + 1, rate);
+            }
+
             if (!issued.IsSuccess)
             {
                 return issued.Error!;

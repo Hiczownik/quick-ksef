@@ -58,10 +58,10 @@ public sealed class ListInvoicesHandler(IApplicationDbContext db, ICurrentUser c
             var today = PolishCalendar.Today(timeProvider);
             invoices = payment switch
             {
-                PaymentFilter.Paid => invoices.Where(i => i.Status == InvoiceStatus.Issued && i.PaidOn != null),
-                PaymentFilter.Unpaid => invoices.Where(i => i.Status == InvoiceStatus.Issued && i.PaidOn == null),
+                PaymentFilter.Paid => invoices.Where(i => i.Status == InvoiceStatus.Issued && i.Kind == InvoiceKind.Regular && i.PaidOn != null),
+                PaymentFilter.Unpaid => invoices.Where(i => i.Status == InvoiceStatus.Issued && i.Kind == InvoiceKind.Regular && i.PaidOn == null),
                 // The same rule as Invoice.IsOverdue, written so SQL Server can run it.
-                _ => invoices.Where(i => i.Status == InvoiceStatus.Issued && i.PaidOn == null && i.DueDate < today),
+                _ => invoices.Where(i => i.Status == InvoiceStatus.Issued && i.Kind == InvoiceKind.Regular && i.PaidOn == null && i.DueDate < today),
             };
         }
 
@@ -84,12 +84,12 @@ public sealed class ListInvoicesHandler(IApplicationDbContext db, ICurrentUser c
             .Select(i => new
             {
                 i.Id, i.Number, i.Status, i.IssueDate, i.SaleDate, i.DueDate,
-                BuyerName = i.Buyer.Name, BuyerNip = i.Buyer.Nip, i.GrossTotal, i.Currency, i.KsefStatus, i.PaidOn,
+                BuyerName = i.Buyer.Name, BuyerNip = i.Buyer.Nip, i.GrossTotal, i.Currency, i.KsefStatus, i.PaidOn, i.Kind,
             })
             .ToListAsync(cancellationToken);
 
         var items = rows.ConvertAll(r => new InvoiceSummaryDto(
-            r.Id, r.Number, r.Status, r.IssueDate, r.SaleDate, r.DueDate, r.BuyerName, r.BuyerNip.Value, r.GrossTotal, r.Currency, r.KsefStatus, r.PaidOn));
+            r.Id, r.Number, r.Status, r.IssueDate, r.SaleDate, r.DueDate, r.BuyerName, r.BuyerNip.Value, r.GrossTotal, r.Currency, r.KsefStatus, r.PaidOn, r.Kind));
 
         return new PagedList<InvoiceSummaryDto>(items, page, pageSize, totalCount);
     }

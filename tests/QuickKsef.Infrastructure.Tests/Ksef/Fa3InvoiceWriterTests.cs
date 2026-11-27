@@ -103,6 +103,58 @@ public class Fa3InvoiceWriterTests
         Assert.Empty(fa.Descendants(Ns + "KursWaluty"));
     }
 
+    private static Invoice Correction(Invoice original, IReadOnlyList<InvoiceLineInput> linesAfter, string? reason = "Rabat")
+    {
+        var correction = Invoice.CreateCorrectionDraft(original, original.Lines, GeneratedAt).Value;
+        correction.UpdateCorrectionDraft(reason, linesAfter, null);
+        correction.IssueCorrection(IssueDate.AddDays(1), 1, original);
+        return correction;
+    }
+
+    [Fact]
+    public void Correction_shows_lines_before_and_after_and_the_differences()
+    {
+        var original = Issued([Line("Programowanie", 10m, 150m, "23")]);
+        original.QueueForKsef();
+        original.MarkSentToKsef("session", "invoice");
+        original.MarkAcceptedByKsef(KsefNumber.Create("5265877635-20250826-0100001AF629-AF").Value, GeneratedAt);
+
+        // Valid against the official schema: the writer checks every XML it writes.
+        var fa = Write(Correction(original, [Line("Programowanie", 10m, 120m, "23")])).Element(Ns + "Fa")!;
+
+        Assert.Equal("KOR", fa.Element(Ns + "RodzajFaktury")!.Value);
+        Assert.Equal("Rabat", fa.Element(Ns + "PrzyczynaKorekty")!.Value);
+        var corrected = fa.Element(Ns + "DaneFaKorygowanej")!;
+        Assert.Equal("2026-11-26", corrected.Element(Ns + "DataWystFaKorygowanej")!.Value);
+        Assert.Equal("FV/2026/11/001", corrected.Element(Ns + "NrFaKorygowanej")!.Value);
+        Assert.Equal("5265877635-20250826-0100001AF629-AF", corrected.Element(Ns + "NrKSeFFaKorygowanej")!.Value);
+
+        var rows = fa.Elements(Ns + "FaWiersz").ToList();
+        Assert.Equal(["1", "2"], rows.Select(r => r.Element(Ns + "NrWierszaFa")!.Value));
+        Assert.Equal("1", rows[0].Element(Ns + "StanPrzed")!.Value);   // before: 10 × 150
+        Assert.Equal("1500.00", rows[0].Element(Ns + "P_11")!.Value);
+        Assert.Null(rows[1].Element(Ns + "StanPrzed"));                // after: 10 × 120
+        Assert.Equal("1200.00", rows[1].Element(Ns + "P_11")!.Value);
+
+        Assert.Equal("-300.00", fa.Element(Ns + "P_13_1")!.Value);
+        Assert.Equal("-69.00", fa.Element(Ns + "P_14_1")!.Value);
+        Assert.Equal("-369.00", fa.Element(Ns + "P_15")!.Value);
+        Assert.Null(fa.Element(Ns + "Platnosc"));
+    }
+
+    [Fact]
+    public void Correction_of_an_invoice_outside_ksef_says_so_and_can_cancel_it()
+    {
+        var original = Issued([Line("Programowanie", 10m, 150m, "23")]);
+
+        var fa = Write(Correction(original, [], reason: null)).Element(Ns + "Fa")!;
+
+        Assert.Equal("1", fa.Element(Ns + "DaneFaKorygowanej")!.Element(Ns + "NrKSeFN")!.Value);
+        Assert.Null(fa.Element(Ns + "PrzyczynaKorekty"));
+        Assert.Single(fa.Elements(Ns + "FaWiersz")); // only the line before
+        Assert.Equal("-1845.00", fa.Element(Ns + "P_15")!.Value);
+    }
+
     [Fact]
     public void Every_vat_rate_goes_to_its_own_fields()
     {

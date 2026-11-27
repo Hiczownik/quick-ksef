@@ -25,6 +25,12 @@ public sealed class UpdateInvoiceDraftHandler(IApplicationDbContext db, ICurrent
             return InvoiceErrors.NotDraft;
         }
 
+        // Before validating the form: a correction's form data would fail for the wrong reasons.
+        if (invoice.IsCorrection)
+        {
+            return InvoiceErrors.CorrectionHasItsOwnForm;
+        }
+
         var content = await InvoiceContentBuilder.BuildAsync(db, currentUser.Id, request, cancellationToken);
         if (!content.IsSuccess)
         {

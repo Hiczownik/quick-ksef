@@ -177,4 +177,48 @@ public class InvoicePdfGeneratorTests
         Assert.DoesNotContain("VAT w PLN", text, StringComparison.Ordinal);
         Assert.DoesNotContain("kursie NBP", text, StringComparison.Ordinal);
     }
+
+    private static InvoiceDto Correction(IReadOnlyList<InvoiceLineDto> linesAfter, decimal grossDifference) => Invoice() with
+    {
+        Number = "KOR/2026/11/001",
+        Kind = InvoiceKind.Correction,
+        Lines = linesAfter,
+        GrossTotal = grossDifference,
+        Correction = new CorrectionDto(
+            Guid.NewGuid(),
+            "FV/2026/11/001",
+            new DateOnly(2026, 11, 10),
+            "5260250274-20261110-0100001AF629-AF",
+            "Rabat za opóźnienie",
+            [new InvoiceLineDto(1, "Programowanie", 10m, "h", 150m, "23", 1500m)],
+            [],
+            []),
+    };
+
+    [Fact]
+    public void Correction_names_the_corrected_invoice_and_shows_lines_before_and_after()
+    {
+        var text = TextOf(Correction([new InvoiceLineDto(1, "Programowanie", 10m, "h", 120m, "23", 1200m)], -369m));
+
+        Assert.Contains("Faktura korygująca", text, StringComparison.Ordinal);
+        Assert.Contains("KOR/2026/11/001", text, StringComparison.Ordinal);
+        Assert.Contains("do faktury nr FV/2026/11/001 z dnia 2026-11-10", text, StringComparison.Ordinal);
+        Assert.Contains("5260250274-20261110-0100001AF629-AF", text, StringComparison.Ordinal);
+        Assert.Contains("Przyczyna korekty: Rabat za opóźnienie", text, StringComparison.Ordinal);
+        Assert.Contains("Przed korektą", text, StringComparison.Ordinal);
+        Assert.Contains("Po korekcie", text, StringComparison.Ordinal);
+        Assert.Contains("1 500,00", text, StringComparison.Ordinal);
+        Assert.Contains("1 200,00", text, StringComparison.Ordinal);
+        Assert.Contains("Do zwrotu: 369,00 PLN", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Termin płatności", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Correction_to_zero_says_so()
+    {
+        var text = TextOf(Correction([], -1845m));
+
+        Assert.Contains("korekta do zera", text, StringComparison.Ordinal);
+        Assert.Contains("Do zwrotu: 1 845,00 PLN", text, StringComparison.Ordinal);
+    }
 }

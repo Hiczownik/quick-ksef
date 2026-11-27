@@ -412,3 +412,13 @@ An invoice can be in PLN or any currency of NBP table A (EUR, USD, GBP, CHF and 
 - **VAT in PLN per VAT rate**, rounded to grosze, then added up, as printed on the invoice. In FA(3): `KodWaluty`, `P_14_xW` after each `P_14_x`, and `KursWaluty` on each line. Checked against KSeF TEST: a EUR invoice with the real NBP rate (4.4802, table 230/A/NBP/2026) was accepted in 3.4 s.
 - **PLN equivalents are stored** (`NetTotalPln`, `VatTotalPln`, `GrossTotalPln`; the same as the totals for a PLN invoice), so the dashboard adds up all invoices in PLN in SQL. The migration fills them for existing invoices.
 - **Not done:** a bank account per currency (a EUR invoice shows the company's account), and NBP table B currencies.
+
+## Correction invoices: lines before and after, differences in the summary
+
+An issued invoice can't change; mistakes and later changes (discounts, returns) are fixed with a correction invoice (art. 106j). In FA(3) it's `RodzajFaktury` KOR with `DaneFaKorygowanej` (the corrected invoice's issue date, number, and KSeF number or `NrKSeFN` when it was issued outside KSeF).
+
+- **Before and after:** a correction keeps a snapshot of the lines it corrects (`InvoiceLinesBefore`) and its own lines after the correction. In the XML the lines before come first, marked `StanPrzed`, then the lines after; all rows are numbered in one sequence. The summary (`P_13_x`, `P_14_x`) and `P_15` are the differences, negative when the amount goes down. No lines after cancels the invoice ("korekta do zera"). Accepted by KSeF TEST both for an invoice in KSeF (lower price and a removed item) and for a cancelled invoice issued outside KSeF.
+- **Chains of corrections:** a new correction starts from the latest issued correction's lines. If another correction was issued after a draft was made, the draft's "before" is out of date, so issuing it is refused (409) instead of producing wrong differences.
+- **Own numbering:** `KOR/2026/11/001`, a separate gap-free series per month.
+- **KSeF number:** fixed when the correction is issued. While the corrected invoice is on its way into KSeF its number isn't known, so issuing waits (409).
+- **What's left out, on purpose:** `TypKorekty` (optional; when a correction takes effect for VAT depends on why it's made, which the seller's accountant decides), corrections of buyer/seller data or dates, corrections of foreign-currency invoices (other rate rules), and payments on corrections (the dashboard counts a correction in the month's sales by its own issue date, but unpaid/overdue stay on the invoice).

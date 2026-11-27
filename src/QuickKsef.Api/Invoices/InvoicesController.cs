@@ -178,4 +178,39 @@ public sealed class InvoicesController : ApiControllerBase
 
         return result.IsSuccess ? Ok(result.Value) : ToProblem(result.Error!);
     }
+
+    /// <summary>
+    /// Starts a correction of an issued invoice: a draft with the invoice's current lines, to be changed and issued
+    /// (POST /api/invoices/{correctionId}/issue) like any draft.
+    /// </summary>
+    [HttpPost("{id:guid}/corrections")]
+    [ProducesResponseType<InvoiceDto>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> CreateCorrection(
+        Guid id, [FromServices] CreateCorrectionHandler handler, CancellationToken cancellationToken)
+    {
+        var result = await handler.HandleAsync(id, cancellationToken);
+
+        return result.IsSuccess
+            ? CreatedAtAction(nameof(Get), new { id = result.Value.Id }, result.Value)
+            : ToProblem(result.Error!);
+    }
+
+    /// <summary>Saves a correction draft: the reason and the lines after the correction.</summary>
+    [HttpPut("{id:guid}/correction")]
+    [ProducesResponseType<InvoiceDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> UpdateCorrection(
+        Guid id,
+        UpdateCorrectionRequest request,
+        [FromServices] UpdateCorrectionHandler handler,
+        CancellationToken cancellationToken)
+    {
+        var result = await handler.HandleAsync(id, request, cancellationToken);
+
+        return result.IsSuccess ? Ok(result.Value) : ToProblem(result.Error!);
+    }
 }

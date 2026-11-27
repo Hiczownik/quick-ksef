@@ -20,7 +20,7 @@ public enum InvoiceStatus
 public sealed record VatRateTotal(VatRate VatRate, decimal Net, decimal Vat, decimal Gross, decimal? VatPln = null);
 
 /// <summary>A sales invoice. Amounts are in <see cref="Currency"/>; PLN equivalents are kept for reporting.</summary>
-public sealed class Invoice
+public sealed partial class Invoice
 {
     public const string DefaultCurrency = Currencies.Pln;
 
@@ -123,8 +123,8 @@ public sealed class Invoice
         return invoice;
     }
 
-    /// <summary>Issued, unpaid, and past its due date.</summary>
-    public bool IsOverdue(DateOnly today) => Status == InvoiceStatus.Issued && PaidOn is null && DueDate < today;
+    /// <summary>Issued, unpaid, and past its due date. Corrections aren't tracked as paid or unpaid.</summary>
+    public bool IsOverdue(DateOnly today) => Status == InvoiceStatus.Issued && !IsCorrection && PaidOn is null && DueDate < today;
 
     /// <param name="paidOn">When the money arrived. May be before the issue date (paid in advance or in cash).</param>
     /// <param name="today">The Polish calendar day: a payment can't be in the future.</param>
@@ -133,6 +133,11 @@ public sealed class Invoice
         if (Status != InvoiceStatus.Issued)
         {
             return InvoiceErrors.DraftCannotBePaid;
+        }
+
+        if (IsCorrection)
+        {
+            return InvoiceErrors.CorrectionCannotBePaid;
         }
 
         if (paidOn > today)
@@ -152,6 +157,11 @@ public sealed class Invoice
             return InvoiceErrors.DraftCannotBePaid;
         }
 
+        if (IsCorrection)
+        {
+            return InvoiceErrors.CorrectionCannotBePaid;
+        }
+
         PaidOn = null;
         return Result.Success();
     }
@@ -161,6 +171,11 @@ public sealed class Invoice
         if (Status != InvoiceStatus.Draft)
         {
             return InvoiceErrors.NotDraft;
+        }
+
+        if (IsCorrection)
+        {
+            return InvoiceErrors.CorrectionHasItsOwnForm;
         }
 
         Apply(content);
@@ -183,7 +198,13 @@ public sealed class Invoice
             return InvoiceErrors.NotDraft;
         }
 
-        if (DueDate < today)
+        if (IsCorrection && !_correctionChecked)
+        {
+            throw new InvalidOperationException("A correction is issued with IssueCorrection, which names the corrected invoice.");
+        }
+
+        // A correction keeps the corrected invoice's due date, which may well be past.
+        if (!IsCorrection && DueDate < today)
         {
             return InvoiceErrors.DueDateInPast;
         }
@@ -202,7 +223,7 @@ public sealed class Invoice
         Status = InvoiceStatus.Issued;
         IssueDate = today;
         SequenceNumber = sequenceNumber;
-        Number = FormatNumber(today, sequenceNumber);
+        Number = FormatNumber(today, sequenceNumber, Kind);
         ExchangeRate = exchangeRate;
         UpdatePlnTotals();
         return Result.Success();
@@ -277,15 +298,20 @@ public sealed class Invoice
         }
     }
 
-    public static string FormatNumber(DateOnly issueDate, int sequenceNumber) =>
-        string.Create(CultureInfo.InvariantCulture, $"FV/{issueDate.Year}/{issueDate.Month:00}/{sequenceNumber:000}");
+    /// <summary>"FV/2026/11/001" for invoices, "KOR/2026/11/001" for corrections: two series, each without gaps.</summary>
+    public static string FormatNumber(DateOnly issueDate, int sequenceNumber, InvoiceKind kind = InvoiceKind.Regular) =>
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"{(kind == InvoiceKind.Correction ? "KOR" : "FV")}/{issueDate.Year}/{issueDate.Month:00}/{sequenceNumber:000}");
 
     /// <summary>
     /// VAT is calculated once per rate from the sum of net amounts, not per line and then added up.
     /// Rounding per line could make the total VAT differ by a few grosze from what the law expects.
+    /// For a correction: the difference per rate between its lines after and before.
     /// </summary>
-    public IReadOnlyList<VatRateTotal> VatSummary() => CalculateVatSummary(_lines)
-        .ConvertAll(total => total with { VatPln = ToPln(total.Vat) });
+    public IReadOnlyList<VatRateTotal> VatSummary() =>
+        (IsCorrection ? Difference(CalculateVatSummary(_linesBefore), CalculateVatSummary(_lines)) : CalculateVatSummary(_lines))
+            .ConvertAll(total => total with { VatPln = ToPln(total.Vat) });
 
     /// <summary>
     /// An amount converted with the invoice's rate, rounded to grosze; the amount itself for a PLN invoice;
@@ -330,8 +356,12 @@ public sealed class Invoice
 
         _lines.Clear();
         _lines.AddRange(content.Lines);
+        RecalculateTotals();
+    }
 
-        var summary = CalculateVatSummary(_lines);
+    private void RecalculateTotals()
+    {
+        var summary = VatSummary();
         NetTotal = summary.Sum(s => s.Net);
         VatTotal = summary.Sum(s => s.Vat);
         GrossTotal = summary.Sum(s => s.Gross);
@@ -356,6 +386,47 @@ public static class InvoiceErrors
     public static readonly Error ChangedByAnotherRequest = new(
         "Invoice.Changed",
         "The invoice was changed in the meantime, e.g. in another tab. Reload it and try again.",
+        ErrorType.Conflict);
+
+    public static readonly Error CannotCorrectDraft = new(
+        "Invoice.CannotCorrectDraft",
+        "A draft can still be edited: change it instead of correcting it.",
+        ErrorType.Conflict);
+
+    public static readonly Error CannotCorrectCorrection = new(
+        "Invoice.CannotCorrectCorrection",
+        "Correct the original invoice: a new correction starts from the latest corrected state.",
+        ErrorType.Conflict);
+
+    public static readonly Error CorrectionInForeignCurrency = new(
+        "Invoice.CorrectionInForeignCurrency",
+        "Corrections of foreign-currency invoices aren't supported yet.",
+        ErrorType.Conflict);
+
+    public static readonly Error CorrectionHasItsOwnForm = new(
+        "Invoice.CorrectionHasItsOwnForm",
+        "This draft is a correction: only its lines and reason can be changed.",
+        ErrorType.Conflict);
+
+    public static readonly Error NothingCorrected = new(
+        "Invoice.NothingCorrected",
+        "The correction doesn't change anything yet. Change the lines before issuing it.",
+        ErrorType.Validation,
+        new Dictionary<string, string[]> { ["lines"] = ["Change at least one line, or remove one."] });
+
+    public static readonly Error CorrectedInvoiceGoingToKsef = new(
+        "Invoice.CorrectedInvoiceGoingToKsef",
+        "The corrected invoice is being sent to KSeF. Wait for its KSeF number, then issue the correction.",
+        ErrorType.Conflict);
+
+    public static readonly Error CorrectionOutdated = new(
+        "Invoice.CorrectionOutdated",
+        "Another correction of this invoice was issued after this draft was made. Delete this draft and correct the invoice again.",
+        ErrorType.Conflict);
+
+    public static readonly Error CorrectionCannotBePaid = new(
+        "Invoice.CorrectionCannotBePaid",
+        "Payments are tracked on the invoice, not on its corrections.",
         ErrorType.Conflict);
 
     public static readonly Error DraftCannotBePaid = new(
