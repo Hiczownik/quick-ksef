@@ -34,6 +34,8 @@ internal sealed class InvoicePdfGenerator : IInvoicePdfGenerator
 
         private bool IsDraft => invoice.Status == InvoiceStatus.Draft;
 
+        private bool IsInForeignCurrency => invoice.Currency != Currencies.Pln;
+
         public DocumentMetadata GetMetadata() => new()
         {
             Title = IsDraft ? "Projekt faktury" : $"Faktura {invoice.Number}",
@@ -114,8 +116,13 @@ internal sealed class InvoicePdfGenerator : IInvoicePdfGenerator
                 {
                     row.RelativeItem().Element(ComposePayment);
                     row.ConstantItem(24);
-                    row.RelativeItem().Element(ComposeVatSummary);
+                    row.RelativeItem(IsInForeignCurrency ? 1.3f : 1f).Element(ComposeVatSummary);
                 });
+
+                if (IsInForeignCurrency)
+                {
+                    column.Item().Element(ComposeExchangeRate);
+                }
 
                 if (invoice.VatExemptionBasis is { } basis)
                 {
@@ -225,6 +232,10 @@ internal sealed class InvoicePdfGenerator : IInvoicePdfGenerator
         private static IContainer Cell(TableDescriptor table) =>
             table.Cell().BorderBottom(0.5f).BorderColor(LineColor).Padding(4);
 
+        /// <summary>
+        /// Totals per VAT rate. A foreign-currency invoice also shows each VAT amount in PLN, as the VAT act requires
+        /// (art. 106e ust. 11); on a draft that column says the rate is set when the invoice is issued.
+        /// </summary>
         private void ComposeVatSummary(IContainer container)
         {
             container.Table(table =>
@@ -235,9 +246,13 @@ internal sealed class InvoicePdfGenerator : IInvoicePdfGenerator
                     columns.RelativeColumn(1.3f);
                     columns.RelativeColumn(1.3f);
                     columns.RelativeColumn(1.3f);
+                    if (IsInForeignCurrency)
+                    {
+                        columns.RelativeColumn(1.3f);
+                    }
                 });
 
-                foreach (var title in SummaryTitles)
+                foreach (var title in IsInForeignCurrency ? [.. SummaryTitles, "VAT w PLN"] : SummaryTitles)
                 {
                     table.Cell().BorderBottom(1).BorderColor(LineColor).Padding(3).AlignRight().Text(title).Bold();
                 }
@@ -248,12 +263,41 @@ internal sealed class InvoicePdfGenerator : IInvoicePdfGenerator
                     table.Cell().Padding(3).AlignRight().Text(FormatMoney(total.Net));
                     table.Cell().Padding(3).AlignRight().Text(FormatMoney(total.Vat));
                     table.Cell().Padding(3).AlignRight().Text(FormatMoney(total.Gross));
+                    if (IsInForeignCurrency)
+                    {
+                        table.Cell().Padding(3).AlignRight().Text(total.VatPln is { } pln ? FormatMoney(pln) : "—");
+                    }
                 }
 
                 table.Cell().BorderTop(1).BorderColor(LineColor).Padding(3).AlignRight().Text("Razem").Bold();
                 table.Cell().BorderTop(1).BorderColor(LineColor).Padding(3).AlignRight().Text(FormatMoney(invoice.NetTotal)).Bold();
                 table.Cell().BorderTop(1).BorderColor(LineColor).Padding(3).AlignRight().Text(FormatMoney(invoice.VatTotal)).Bold();
                 table.Cell().BorderTop(1).BorderColor(LineColor).Padding(3).AlignRight().Text(FormatMoney(invoice.GrossTotal)).Bold();
+                if (IsInForeignCurrency)
+                {
+                    table.Cell().BorderTop(1).BorderColor(LineColor).Padding(3).AlignRight()
+                        .Text(invoice.VatTotalPln is { } pln ? FormatMoney(pln) : "—").Bold();
+                }
+            });
+        }
+
+        /// <summary>Which NBP rate converted the VAT: the table number and date are what an auditor checks.</summary>
+        private void ComposeExchangeRate(IContainer container)
+        {
+            container.Text(text =>
+            {
+                text.DefaultTextStyle(style => style.FontColor(Colors.Grey.Darken2));
+                text.Span($"Kwoty w {invoice.Currency}. ");
+                if (invoice.ExchangeRate is { } rate)
+                {
+                    text.Span("VAT przeliczono po średnim kursie NBP: ");
+                    text.Span($"1 {rate.Currency} = {rate.Rate.ToString("0.0000##", Polish)} PLN").Bold();
+                    text.Span($" (tabela {rate.TableNumber} z dnia {FormatDate(rate.EffectiveDate)}).");
+                }
+                else
+                {
+                    text.Span("Kurs NBP do przeliczenia VAT na PLN zostanie ustalony przy wystawieniu faktury.");
+                }
             });
         }
 

@@ -65,6 +65,17 @@ export interface VatRateTotal {
   readonly net: number;
   readonly vat: number;
   readonly gross: number;
+  /** The VAT in PLN; null on a foreign-currency draft (the NBP rate is fixed when issuing). */
+  readonly vatPln: number | null;
+}
+
+/** The NBP average rate a foreign-currency invoice's VAT was converted with: 1 currency = rate PLN. */
+export interface ExchangeRate {
+  readonly currency: string;
+  readonly rate: number;
+  /** e.g. "230/A/NBP/2026". */
+  readonly tableNumber: string;
+  readonly effectiveDate: string;
 }
 
 /** GET /api/invoices/{id}. Dates are calendar days ("2026-11-26"). */
@@ -90,6 +101,10 @@ export interface Invoice {
   readonly ksef: KsefInfo;
   /** The day the buyer paid; null while unpaid (and always for a draft). */
   readonly paidOn: string | null;
+  /** Set when a foreign-currency invoice is issued; null for PLN invoices and drafts. */
+  readonly exchangeRate: ExchangeRate | null;
+  /** The VAT total in PLN; null on a foreign-currency draft. */
+  readonly vatTotalPln: number | null;
 }
 
 /** One row of GET /api/invoices. */
@@ -119,6 +134,8 @@ export interface SaveInvoiceRequest {
   readonly paymentMethod: PaymentMethod;
   readonly vatExemptionBasis: string | null;
   readonly lines: readonly SaveInvoiceLine[];
+  /** PLN or a currency from CURRENCIES. */
+  readonly currency: string;
 }
 
 /** The list's payment filter (the API's PaymentFilter). Any of them shows issued invoices only. */

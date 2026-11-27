@@ -80,9 +80,9 @@ public class InvoiceTests
 
         Assert.Equal(
             [
-                new VatRateTotal(VatRate.Rate23, 200m, 46m, 246m),
-                new VatRateTotal(VatRate.Rate8, 150m, 12m, 162m),
-                new VatRateTotal(VatRate.NotSubject, 10m, 0m, 10m),
+                new VatRateTotal(VatRate.Rate23, 200m, 46m, 246m, VatPln: 46m),
+                new VatRateTotal(VatRate.Rate8, 150m, 12m, 162m, VatPln: 12m),
+                new VatRateTotal(VatRate.NotSubject, 10m, 0m, 10m, VatPln: 0m),
             ],
             invoice.VatSummary());
         Assert.Equal(418m, invoice.GrossTotal);

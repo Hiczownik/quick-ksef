@@ -22,8 +22,10 @@ public sealed class InvoiceContent
         DateOnly dueDate,
         PaymentMethod paymentMethod,
         string? vatExemptionBasis,
-        IReadOnlyList<InvoiceLine> lines)
+        IReadOnlyList<InvoiceLine> lines,
+        string currency)
     {
+        Currency = currency;
         Seller = seller;
         SellerBankAccount = sellerBankAccount;
         Buyer = buyer;
@@ -52,9 +54,13 @@ public sealed class InvoiceContent
 
     public IReadOnlyList<InvoiceLine> Lines { get; }
 
+    /// <summary>The currency of every amount on the invoice: PLN, or one with an NBP rate (<see cref="Currencies"/>).</summary>
+    public string Currency { get; }
+
     /// <param name="errors">
     /// Errors found before the domain was called (e.g. an unknown contractor), so the user gets all of them at once.
     /// </param>
+    /// <param name="currency">Null means PLN.</param>
     public static Result<InvoiceContent> Create(
         InvoiceParty seller,
         BankAccountNumber? sellerBankAccount,
@@ -64,8 +70,15 @@ public sealed class InvoiceContent
         PaymentMethod? paymentMethod,
         string? vatExemptionBasis,
         IReadOnlyList<InvoiceLineInput>? lines,
-        ValidationErrors errors)
+        ValidationErrors errors,
+        string? currency = null)
     {
+        currency = string.IsNullOrWhiteSpace(currency) ? Currencies.Pln : currency.Trim().ToUpperInvariant();
+        if (!Currencies.IsSupported(currency))
+        {
+            errors.Add("currency", "Choose PLN or a currency with an NBP exchange rate (table A).");
+        }
+
         if (buyer is null && !errors.Contains("contractorId"))
         {
             errors.Add("contractorId", "Choose a contractor.");
@@ -128,6 +141,6 @@ public sealed class InvoiceContent
         }
 
         return new InvoiceContent(
-            seller, sellerBankAccount, buyer!, saleDate!.Value, dueDate!.Value, paymentMethod!.Value, vatExemptionBasis, validLines);
+            seller, sellerBankAccount, buyer!, saleDate!.Value, dueDate!.Value, paymentMethod!.Value, vatExemptionBasis, validLines, currency);
     }
 }

@@ -36,6 +36,7 @@ import { errorMessage } from '../../../shared/forms/error-message';
 import { formatGrosze, parseDecimal, toInputText, toNumber } from '../../../shared/money/decimal';
 import { Company, CompanyService } from '../../company/company.service';
 import { Contractor, ContractorsService } from '../../contractors/contractors.service';
+import { CURRENCIES, PLN } from '../currencies';
 import {
   calculateTotals,
   EXEMPT_VAT_CODE,
@@ -142,6 +143,8 @@ export class InvoiceForm implements OnInit {
   protected readonly vatRates = VAT_RATES;
   protected readonly maxLines = MAX_LINES;
   protected readonly PaymentMethod = PaymentMethod;
+  protected readonly currencies = CURRENCIES;
+  protected readonly PLN = PLN;
 
   protected readonly loading = signal(true);
   protected readonly saving = signal(false);
@@ -155,6 +158,7 @@ export class InvoiceForm implements OnInit {
     saleDate: [todayInPoland(), Validators.required],
     dueDate: [addDays(todayInPoland(), DEFAULT_PAYMENT_DAYS), Validators.required],
     paymentMethod: this.fb.control<PaymentMethod>(PaymentMethod.Transfer),
+    currency: [PLN],
     vatExemptionBasis: ['', Validators.maxLength(EXEMPTION_BASIS_MAX_LENGTH)],
     lines: this.fb.array<LineGroup>([]),
   });
@@ -293,6 +297,7 @@ export class InvoiceForm implements OnInit {
       paymentMethod: value.paymentMethod,
       vatExemptionBasis: this.hasExemptLine() ? value.vatExemptionBasis.trim() || null : null,
       lines: value.lines.map(toSaveLine),
+      currency: value.currency,
     };
   }
 
@@ -329,6 +334,7 @@ export class InvoiceForm implements OnInit {
       dueDate: invoice.dueDate,
       paymentMethod: invoice.paymentMethod,
       vatExemptionBasis: invoice.vatExemptionBasis ?? '',
+      currency: invoice.currency,
     });
 
     if (!contractor) {

@@ -26,7 +26,8 @@ import { errorMessage } from '../../../shared/forms/error-message';
 import { confirm } from '../../../shared/confirm-dialog/confirm-dialog';
 import { saveFile } from '../../../shared/download';
 import { formatBankAccount } from '../../../shared/forms/polish-validators';
-import { formatAmount, formatQuantity } from '../../../shared/money/decimal';
+import { formatAmount, formatQuantity, formatRate } from '../../../shared/money/decimal';
+import { PLN } from '../currencies';
 import { VAT_RATES } from '../invoice-totals';
 import { InvoiceStatusBadge } from '../invoice-status';
 import {
@@ -47,6 +48,19 @@ export const KSEF_POLL_INTERVAL_MS = 2000;
 
 const wait = (milliseconds: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, milliseconds));
+
+const plural = (count: number, one: string, many: string): string =>
+  `${count} ${count === 1 ? one : many}`;
+
+/** The payment panel's sentence for each state. */
+const PAYMENT_MESSAGES: Readonly<
+  Record<PaymentState, (invoice: Invoice, today: string) => string>
+> = {
+  Paid: (invoice) => `Paid on ${invoice.paidOn}.`,
+  Unpaid: (invoice) => `Not paid yet. Due ${invoice.dueDate}.`,
+  Overdue: (invoice, today) =>
+    `Overdue: due ${invoice.dueDate}, ${plural(daysBetween(invoice.dueDate, today), 'day', 'days')} ago.`,
+};
 
 const PAYMENT_LABELS: Readonly<Record<PaymentMethod, string>> = {
   Transfer: 'Bank transfer',
@@ -97,6 +111,11 @@ export class InvoiceDetail implements OnInit {
   protected readonly error = signal<string | null>(null);
 
   protected readonly isDraft = computed(() => this.invoice()?.status === InvoiceStatus.Draft);
+  protected readonly isInForeignCurrency = computed(() => {
+    const invoice = this.invoice();
+    return invoice !== null && invoice.currency !== PLN;
+  });
+  protected readonly formatRate = formatRate;
 
   protected readonly today = todayInPoland();
   protected readonly errorMessage = errorMessage;
@@ -110,16 +129,8 @@ export class InvoiceDetail implements OnInit {
   });
   protected readonly paymentMessage = computed(() => {
     const invoice = this.invoice();
-    switch (this.paymentState()) {
-      case PaymentState.Paid:
-        return `Paid on ${invoice?.paidOn}.`;
-      case PaymentState.Overdue: {
-        const days = invoice ? daysBetween(invoice.dueDate, this.today) : 0;
-        return `Overdue: due ${invoice?.dueDate}, ${days} ${days === 1 ? 'day' : 'days'} ago.`;
-      }
-      default:
-        return `Not paid yet. Due ${invoice?.dueDate}.`;
-    }
+    const state = this.paymentState();
+    return invoice && state ? PAYMENT_MESSAGES[state](invoice, this.today) : '';
   });
 
   protected readonly ksefStatus = computed(() => this.invoice()?.ksef.status ?? KsefStatus.NotSent);

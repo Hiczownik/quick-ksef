@@ -12,7 +12,8 @@ public sealed record SaveInvoiceRequest(
     DateOnly? DueDate,
     PaymentMethod? PaymentMethod,
     string? VatExemptionBasis,
-    IReadOnlyList<InvoiceLineRequest>? Lines);
+    IReadOnlyList<InvoiceLineRequest>? Lines,
+    string? Currency = null);
 
 public sealed record InvoicePartyDto(string Name, string Nip, string Street, string PostalCode, string City, string CountryCode)
 {
@@ -23,7 +24,15 @@ public sealed record InvoicePartyDto(string Name, string Nip, string Street, str
 public sealed record InvoiceLineDto(
     int Position, string Name, decimal Quantity, string Unit, decimal UnitNetPrice, string VatRate, decimal NetAmount);
 
-public sealed record VatRateTotalDto(string VatRate, decimal Net, decimal Vat, decimal Gross);
+/// <param name="VatPln">The VAT in PLN; null on a foreign-currency draft (the rate is fixed when issuing).</param>
+public sealed record VatRateTotalDto(string VatRate, decimal Net, decimal Vat, decimal Gross, decimal? VatPln);
+
+/// <summary>The NBP rate a foreign-currency invoice's VAT was converted with: 1 Currency = Rate PLN.</summary>
+public sealed record ExchangeRateDto(string Currency, decimal Rate, string TableNumber, DateOnly EffectiveDate)
+{
+    public static ExchangeRateDto? From(ExchangeRate? rate) =>
+        rate is null ? null : new(rate.Currency, rate.Rate, rate.TableNumber, rate.EffectiveDate);
+}
 
 public sealed record InvoiceDto(
     Guid Id,
@@ -44,7 +53,9 @@ public sealed record InvoiceDto(
     decimal VatTotal,
     decimal GrossTotal,
     KsefInfoDto Ksef,
-    DateOnly? PaidOn = null)
+    DateOnly? PaidOn = null,
+    ExchangeRateDto? ExchangeRate = null,
+    decimal? VatTotalPln = null)
 {
     /// <param name="hasUpo">Whether the UPO is stored; it's in its own table, so the caller looks it up.</param>
     /// <param name="verificationUrl">The KSeF verification link (KOD I), when the invoice is in KSeF.</param>
@@ -66,13 +77,15 @@ public sealed record InvoiceDto(
             .Select(l => new InvoiceLineDto(
                 l.Position, l.Name, l.Quantity, l.Unit, l.UnitNetPrice, l.VatRate.Code, l.NetAmount))
             .ToList(),
-        invoice.VatSummary().Select(t => new VatRateTotalDto(t.VatRate.Code, t.Net, t.Vat, t.Gross)).ToList(),
+        invoice.VatSummary().Select(t => new VatRateTotalDto(t.VatRate.Code, t.Net, t.Vat, t.Gross, t.VatPln)).ToList(),
         invoice.NetTotal,
         invoice.VatTotal,
         invoice.GrossTotal,
         new KsefInfoDto(
             invoice.KsefStatus, invoice.KsefNumber?.Value, invoice.KsefAcceptedAt, invoice.KsefError, hasUpo, verificationUrl),
-        invoice.PaidOn);
+        invoice.PaidOn,
+        ExchangeRateDto.From(invoice.ExchangeRate),
+        invoice.VatTotalPln);
 }
 
 /// <summary>The invoice's way into KSeF, for the invoice page.</summary>

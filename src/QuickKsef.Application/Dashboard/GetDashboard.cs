@@ -32,7 +32,7 @@ public sealed record DashboardDto(
 
 /// <summary>
 /// Everything is summed in SQL (totals are stored on the invoice for this), in a handful of small queries.
-/// Only PLN invoices for now, the only currency the app issues; other currencies will need converting first.
+/// All amounts are in PLN: foreign-currency invoices count with their PLN equivalents at the invoice's NBP rate.
 /// </summary>
 public sealed class GetDashboardHandler(IApplicationDbContext db, ICurrentUser currentUser, TimeProvider timeProvider)
 {
@@ -47,7 +47,7 @@ public sealed class GetDashboardHandler(IApplicationDbContext db, ICurrentUser c
         var firstMonth = new DateOnly(today.Year, today.Month, 1).AddMonths(1 - MonthsShown);
 
         var mine = db.Invoices.AsNoTracking().Where(i => i.OwnerId == currentUser.Id);
-        var issued = mine.Where(i => i.Status == InvoiceStatus.Issued && i.Currency == Invoice.DefaultCurrency);
+        var issued = mine.Where(i => i.Status == InvoiceStatus.Issued);
         var unpaid = issued.Where(i => i.PaidOn == null);
         // The same rule as Invoice.IsOverdue, written so SQL Server can run it.
         var overdue = unpaid.Where(i => i.DueDate < today);
@@ -55,7 +55,7 @@ public sealed class GetDashboardHandler(IApplicationDbContext db, ICurrentUser c
         var sales = await issued
             .Where(i => i.IssueDate >= firstMonth)
             .GroupBy(i => new { i.IssueDate!.Value.Year, i.IssueDate.Value.Month })
-            .Select(g => new { g.Key.Year, g.Key.Month, Net = g.Sum(i => i.NetTotal), Gross = g.Sum(i => i.GrossTotal), Count = g.Count() })
+            .Select(g => new { g.Key.Year, g.Key.Month, Net = g.Sum(i => i.NetTotalPln!.Value), Gross = g.Sum(i => i.GrossTotalPln!.Value), Count = g.Count() })
             .ToListAsync(cancellationToken);
 
         // Every month, also those without sales, so the chart's months are evenly spaced.
@@ -70,7 +70,7 @@ public sealed class GetDashboardHandler(IApplicationDbContext db, ICurrentUser c
             .OrderBy(i => i.DueDate)
             .ThenBy(i => i.IssueDate)
             .Take(MostOverdueShown)
-            .Select(i => new { i.Id, i.Number, BuyerName = i.Buyer.Name, i.DueDate, i.GrossTotal })
+            .Select(i => new { i.Id, i.Number, BuyerName = i.Buyer.Name, i.DueDate, GrossTotal = i.GrossTotalPln!.Value })
             .ToListAsync(cancellationToken);
 
         return new DashboardDto(
@@ -90,7 +90,7 @@ public sealed class GetDashboardHandler(IApplicationDbContext db, ICurrentUser c
         // One query for both numbers: group everything into a single group.
         var total = await invoices
             .GroupBy(_ => 1)
-            .Select(g => new { Count = g.Count(), Gross = g.Sum(i => i.GrossTotal) })
+            .Select(g => new { Count = g.Count(), Gross = g.Sum(i => i.GrossTotalPln!.Value) })
             .SingleOrDefaultAsync(cancellationToken);
         return total is null ? new InvoiceTotalDto(0, 0m) : new InvoiceTotalDto(total.Count, total.Gross);
     }

@@ -38,6 +38,19 @@ internal sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
         builder.Property(i => i.NetTotal).HasColumnType(MoneyType);
         builder.Property(i => i.VatTotal).HasColumnType(MoneyType);
         builder.Property(i => i.GrossTotal).HasColumnType(MoneyType);
+        builder.Property(i => i.NetTotalPln).HasColumnType(MoneyType);
+        builder.Property(i => i.VatTotalPln).HasColumnType(MoneyType);
+        builder.Property(i => i.GrossTotalPln).HasColumnType(MoneyType);
+
+        // In the invoice's own row: one rate per invoice, and the invoice is never shown without it.
+        builder.OwnsOne(i => i.ExchangeRate, rate =>
+        {
+            rate.Property(r => r.Currency).HasColumnName("ExchangeRateCurrency").HasMaxLength(3).IsFixedLength().IsUnicode(false);
+            // NBP publishes 4 decimal places (6 for some currencies in other tables).
+            rate.Property(r => r.Rate).HasColumnName("ExchangeRate").HasPrecision(18, 6);
+            rate.Property(r => r.TableNumber).HasColumnName("ExchangeRateTable").HasMaxLength(30).IsUnicode(false);
+            rate.Property(r => r.EffectiveDate).HasColumnName("ExchangeRateDate");
+        });
 
         builder.Property(i => i.VatExemptionBasis).HasMaxLength(InvoiceContent.ExemptionBasisMaxLength);
 

@@ -15,12 +15,17 @@ namespace QuickKsef.Application.Invoices;
 /// rejects the second one, which then tries again with the next number. A rowversion on the invoice
 /// stops the same draft from being issued twice in parallel.
 /// </remarks>
-public sealed class IssueInvoiceHandler(IApplicationDbContext db, ICurrentUser currentUser, TimeProvider timeProvider)
+/// <remarks>
+/// A foreign-currency invoice gets its NBP rate here (art. 31a of the VAT act), fetched once and kept for retries.
+/// </remarks>
+public sealed class IssueInvoiceHandler(
+    IApplicationDbContext db, ICurrentUser currentUser, TimeProvider timeProvider, IExchangeRates exchangeRates)
 {
     private const int MaxAttempts = 10;
 
     public async Task<Result<InvoiceDto>> HandleAsync(Guid id, CancellationToken cancellationToken)
     {
+        ExchangeRate? rate = null;
         for (var attempt = 1; ; attempt++)
         {
             var invoice = await db.Invoices
@@ -41,7 +46,19 @@ public sealed class IssueInvoiceHandler(IApplicationDbContext db, ICurrentUser c
                     && i.IssueDate < nextMonthStart)
                 .MaxAsync(i => i.SequenceNumber, cancellationToken) ?? 0;
 
-            var issued = invoice.Issue(today, lastNumber + 1);
+            if (invoice.IsInForeignCurrency && rate is null)
+            {
+                var fetched = await exchangeRates.LastBeforeAsync(
+                    invoice.Currency, invoice.ExchangeRateDay(today), cancellationToken);
+                if (!fetched.IsSuccess)
+                {
+                    return fetched.Error!;
+                }
+
+                rate = fetched.Value;
+            }
+
+            var issued = invoice.Issue(today, lastNumber + 1, rate);
             if (!issued.IsSuccess)
             {
                 return issued.Error!;
