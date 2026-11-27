@@ -392,3 +392,13 @@ The dashboard needs unpaid and overdue invoices, so an issued invoice can be mar
 - **Payment status may change after issuing**, unlike everything else on the invoice: it isn't part of what the invoice says, and it isn't in the FA(3) XML or KSeF.
 - A payment date **can be before the issue date** (paid in advance, cash at the counter) but **not in the future**.
 - The endpoints return the whole invoice through `GetInvoiceHandler`, so the page keeps its UPO button and KSeF link after the change.
+
+## Dashboard: summed in SQL, a chart without a chart library
+
+The start page shows this month's net sales, unpaid and overdue money (each linking to the invoice list filtered to exactly those invoices), issued invoices not in KSeF, the longest overdue invoices, and net sales per month for the last 12 months. A new user, with nothing to show yet, gets the three first steps instead of a page of zeros.
+
+- **One endpoint, sums in SQL** (`GET /api/dashboard`): the invoice totals are stored columns, so months are a `GROUP BY` on the issue date's year and month, and unpaid/overdue are `COUNT`/`SUM` queries; nothing loads invoices into memory. Months without sales are filled in as zeros, so the chart's months are evenly spaced.
+- **PLN only**, the only currency the app issues so far; foreign currencies will need converting at the NBP rate before they can be added up.
+- **The chart is twelve HTML columns**, not a chart library (those add 50–200 kB for one bar chart). It follows the usual rules for a single-series bar chart: thin bars (≤ 24 px) rounded at the top only, one hairline baseline, no legend (the title names the series), the theme's primary color (contrast checked against the surface), every column focusable with its numbers on hover and focus, and the same numbers in a "Show as a table" view, so nothing depends on the tooltip or on color.
+- **The overdue tile** uses the error color only together with a warning icon and the word "Overdue".
+- Checked in a browser with a seeded year of invoices, also at phone width (where adding the Dashboard link had pushed the logout button off the screen; the icon-only nav is now narrower).

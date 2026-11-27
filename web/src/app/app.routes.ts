@@ -23,7 +23,7 @@ export const routes: Routes = [
       {
         path: '',
         title: 'QuickKsef',
-        loadComponent: async () => (await import('./features/home/home')).Home,
+        loadComponent: async () => (await import('./features/dashboard/dashboard')).Dashboard,
       },
       {
         path: 'invoices',

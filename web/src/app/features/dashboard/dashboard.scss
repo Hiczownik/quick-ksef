@@ -1,0 +1,125 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 1000px;
+}
+
+h1 {
+  margin: 0;
+}
+
+a {
+  color: var(--mat-sys-primary);
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px;
+  border-radius: 12px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  background: var(--mat-sys-surface);
+  color: var(--mat-sys-on-surface);
+  text-decoration: none;
+
+  h2 {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin: 0;
+    font: var(--mat-sys-title-small);
+    color: var(--mat-sys-on-surface-variant);
+
+    mat-icon {
+      font-size: 18px;
+      width: 18px;
+      height: 18px;
+    }
+  }
+
+  p {
+    margin: 0;
+  }
+
+  .value {
+    font: var(--mat-sys-headline-small);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .detail {
+    font: var(--mat-sys-body-small);
+    color: var(--mat-sys-on-surface-variant);
+  }
+
+  &.link:hover,
+  &.link:focus-visible {
+    background: var(--mat-sys-surface-container);
+  }
+
+  // Overdue money: the reserved error color, always with the warning icon and the "Overdue" label.
+  &.alert {
+    background: var(--mat-sys-error-container);
+    border-color: transparent;
+
+    h2,
+    .detail,
+    .value {
+      color: var(--mat-sys-on-error-container);
+    }
+  }
+}
+
+.overdue {
+  width: 100%;
+  border-collapse: collapse;
+
+  th,
+  td {
+    padding: 8px;
+    border-bottom: 1px solid var(--mat-sys-outline-variant);
+    text-align: left;
+  }
+
+  th {
+    font: var(--mat-sys-label-medium);
+    color: var(--mat-sys-on-surface-variant);
+  }
+
+  .amount {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+}
+
+.see-all {
+  display: inline-block;
+  margin-top: 12px;
+}
+
+.nothing {
+  margin: 0;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.form-error {
+  margin: 0;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--mat-sys-error-container);
+  color: var(--mat-sys-on-error-container);
+}
+
+@media (max-width: 600px) {
+  .optional {
+    display: none;
+  }
+}

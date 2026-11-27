@@ -48,4 +48,23 @@
   .brand {
     margin-right: 0;
   }
+
+  .toolbar {
+    gap: 4px;
+    padding: 0 8px;
+  }
+
+  // Icon-only buttons: no room kept for the hidden label, so five of them fit next to the brand at 360px.
+  .nav {
+    gap: 0;
+
+    a {
+      min-width: 44px;
+      padding: 0 10px;
+    }
+
+    mat-icon {
+      margin: 0;
+    }
+  }
 }

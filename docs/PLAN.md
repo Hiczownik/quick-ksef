@@ -81,7 +81,7 @@ web/                         Angular app
 - [x] QR verification code (KOD I) on the PDF of invoices sent to KSeF, required when the invoice reaches the buyer outside KSeF (kody-qr.md)
 - [ ] Foreign-currency invoices (NBP rates)
 - [x] Payments: mark issued invoices paid/unpaid, payment filter and badges (needed by the dashboard)
-- [ ] Dashboard: revenue per month, unpaid and overdue invoices
+- [x] Dashboard: revenue per month, unpaid and overdue invoices
 - [ ] Correction invoices (if time allows)
 - [x] Deployment setup: Docker image, compose behind FileHolder's Caddy, deploy script, Azure SQL free tier (docs/deployment.md)
 - [ ] First deployment to quickksef.fileholder.app (Azure account, DNS, FileHolder Caddy, server .env)
