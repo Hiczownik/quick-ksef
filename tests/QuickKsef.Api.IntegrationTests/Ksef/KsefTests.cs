@@ -1,6 +1,9 @@
+using System.Buffers.Text;
 using System.Diagnostics;
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using QuickKsef.Domain.Common;
@@ -170,6 +173,30 @@ public class KsefTests(QuickKsefApiFactory factory)
     }
 
     [Fact]
+    public async Task Sent_invoice_gets_a_verification_link_to_the_exact_file_sent()
+    {
+        var (client, contractorId) = await CreateSellerAsync();
+        (await client.PostAsync("/api/company/ksef/test-token", null)).EnsureSuccessStatusCode();
+        var id = await IssueInvoiceAsync(client, contractorId);
+
+        var before = await client.GetFromJsonAsync<InvoiceDto>($"/api/invoices/{id}");
+        Assert.Null(before!.Ksef.VerificationUrl); // not in KSeF yet: no code
+
+        (await client.PostAsync($"/api/invoices/{id}/ksef", null)).EnsureSuccessStatusCode();
+        var done = await WaitForAsync(client, id, i => i.Ksef.Status == "Accepted");
+
+        // The XML download is now the file that was sent: the same bytes every time, though it holds a timestamp.
+        var xml = await client.GetByteArrayAsync($"/api/invoices/{id}/xml");
+        Assert.Equal(xml, await client.GetByteArrayAsync($"/api/invoices/{id}/xml"));
+
+        // KOD I: {address}/invoice/{seller NIP}/{issue date DD-MM-RRRR}/{SHA-256 of that file, Base64URL}.
+        var issueDate = Today.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture);
+        Assert.Equal(
+            $"https://qr-test.ksef.mf.gov.pl/invoice/{SellerNip}/{issueDate}/{Base64Url.EncodeToString(SHA256.HashData(xml))}",
+            done.Ksef.VerificationUrl!.AbsoluteUri);
+    }
+
+    [Fact]
     public async Task Invoice_cannot_be_sent_twice()
     {
         var (client, contractorId) = await CreateSellerAsync();
@@ -222,7 +249,8 @@ public class KsefTests(QuickKsefApiFactory factory)
 
     private sealed record ConnectionDto(bool Connected, string Environment, bool CanCreateTestToken);
 
-    private sealed record KsefInfoDto(string Status, string? KsefNumber, DateTimeOffset? AcceptedAt, string? Error, bool HasUpo);
+    private sealed record KsefInfoDto(
+        string Status, string? KsefNumber, DateTimeOffset? AcceptedAt, string? Error, bool HasUpo, Uri? VerificationUrl);
 
     private sealed record InvoiceDto(Guid Id, string? Number, KsefInfoDto Ksef);
 

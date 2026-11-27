@@ -2,6 +2,7 @@ using System.Globalization;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
+using QRCoder;
 using QuickKsef.Application.Invoices;
 using QuickKsef.Domain.Invoices;
 
@@ -23,6 +24,13 @@ internal sealed class InvoicePdfGenerator : IInvoicePdfGenerator
         private static readonly Color LineColor = Colors.Grey.Lighten1;
 
         private static readonly string[] SummaryTitles = ["Stawka", "Netto", "VAT", "Brutto"];
+
+        // The QR code's side in points (about 3.5 cm), with room under it for the 35-character KSeF number.
+        private const float QrSize = 100;
+        private const float QrColumnWidth = 120;
+
+        // Under the code while KSeF hasn't given the invoice its number yet (kody-qr.md).
+        private const string NoKsefNumberYet = "OFFLINE";
 
         private bool IsDraft => invoice.Status == InvoiceStatus.Draft;
 
@@ -117,7 +125,49 @@ internal sealed class InvoicePdfGenerator : IInvoicePdfGenerator
                         text.Span(basis);
                     });
                 }
+
+                if (invoice.Ksef.VerificationUrl is { } url)
+                {
+                    column.Item().ShowEntire().Element(c => ComposeKsefCode(c, url));
+                }
             });
+        }
+
+        /// <summary>
+        /// The QR verification code (KOD I) required on an invoice sent to KSeF when it reaches the buyer another way,
+        /// as this PDF does: the code, the KSeF number under it, and the same link as text.
+        /// </summary>
+        private void ComposeKsefCode(IContainer container, Uri url)
+        {
+            container.BorderTop(1).BorderColor(LineColor).PaddingTop(10).Row(row =>
+            {
+                row.ConstantItem(QrColumnWidth).Column(column =>
+                {
+                    column.Item().AlignCenter().Width(QrSize).Height(QrSize).Svg(QrCodeSvg(url));
+                    column.Item().AlignCenter().Text(invoice.Ksef.KsefNumber ?? NoKsefNumberYet).FontSize(6);
+                });
+                row.ConstantItem(12);
+                row.RelativeItem().AlignMiddle().Column(column =>
+                {
+                    column.Spacing(3);
+                    column.Item().Text("Faktura w KSeF").Bold().FontColor(Accent);
+                    column.Item().Text("Zeskanuj kod, aby sprawdzić fakturę w Krajowym Systemie e-Faktur i pobrać jej plik XML.");
+                    column.Item().Hyperlink(url.AbsoluteUri).Text(url.AbsoluteUri).FontSize(7).FontColor(Colors.Grey.Darken2);
+                });
+            });
+        }
+
+        /// <summary>A vector QR code (ISO/IEC 18004, as the documentation requires), sharp at any print size.</summary>
+        private static string QrCodeSvg(Uri url)
+        {
+            using var generator = new QRCodeGenerator();
+            using var data = generator.CreateQrCode(url.AbsoluteUri, QRCodeGenerator.ECCLevel.M);
+            return new SvgQRCode(data).GetGraphic(
+                pixelsPerModule: 1,
+                darkColorHex: "#000000",
+                lightColorHex: "#ffffff",
+                drawQuietZones: true,
+                sizingMode: SvgQRCode.SizingMode.ViewBoxAttribute);
         }
 
         private static void ComposeParty(IContainer container, string title, InvoicePartyDto party)

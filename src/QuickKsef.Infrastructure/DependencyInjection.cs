@@ -141,6 +141,8 @@ public static class DependencyInjection
     private static void AddKsef(IServiceCollection services, IConfiguration configuration)
     {
         services.AddOptions<KsefOptions>().BindConfiguration(KsefOptions.SectionName);
+        // Needed in every environment, the fake too: invoices sent to it get a QR code like real ones.
+        services.AddSingleton<IKsefVerificationLinks, KsefVerificationLinks>();
 
         var environment = configuration.GetValue($"{KsefOptions.SectionName}:Environment", KsefEnvironment.Fake);
         if (environment == KsefEnvironment.Fake)

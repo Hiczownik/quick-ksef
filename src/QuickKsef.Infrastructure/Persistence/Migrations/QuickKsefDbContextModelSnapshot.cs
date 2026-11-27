@@ -495,6 +495,29 @@ namespace QuickKsef.Infrastructure.Persistence.Migrations
                     b.ToTable("Invoices", (string)null);
                 });
 
+            modelBuilder.Entity("QuickKsef.Domain.Invoices.KsefInvoiceFile", b =>
+                {
+                    b.Property<Guid>("InvoiceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<DateTimeOffset>("SentAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<byte[]>("Sha256")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("binary(32)")
+                        .IsFixedLength();
+
+                    b.HasKey("InvoiceId");
+
+                    b.ToTable("KsefInvoiceFiles", (string)null);
+                });
+
             modelBuilder.Entity("QuickKsef.Domain.Invoices.KsefUpo", b =>
                 {
                     b.Property<Guid>("InvoiceId")
@@ -746,6 +769,15 @@ namespace QuickKsef.Infrastructure.Persistence.Migrations
                         });
 
                     b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("QuickKsef.Domain.Invoices.KsefInvoiceFile", b =>
+                {
+                    b.HasOne("QuickKsef.Domain.Invoices.Invoice", null)
+                        .WithOne()
+                        .HasForeignKey("QuickKsef.Domain.Invoices.KsefInvoiceFile", "InvoiceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("QuickKsef.Domain.Invoices.KsefUpo", b =>

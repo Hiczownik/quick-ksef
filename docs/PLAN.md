@@ -78,7 +78,7 @@ web/                         Angular app
 - [x] UI: connect to KSeF, send an issued invoice, show its KSeF status
 
 ### Week 5: finishing
-- [ ] QR verification code (KOD I) on the PDF of invoices sent to KSeF, required when the invoice reaches the buyer outside KSeF (kody-qr.md)
+- [x] QR verification code (KOD I) on the PDF of invoices sent to KSeF, required when the invoice reaches the buyer outside KSeF (kody-qr.md)
 - [ ] Foreign-currency invoices (NBP rates)
 - [ ] Dashboard: revenue per month, unpaid and overdue invoices
 - [ ] Correction invoices (if time allows)

@@ -90,6 +90,19 @@
             UPO
           </button>
         }
+        @if (inv.ksef.verificationUrl; as verificationUrl) {
+          <a
+            mat-stroked-button
+            class="ksef-verify"
+            [href]="verificationUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="The link in the invoice's QR code: the Ministry's page that confirms the invoice is in KSeF"
+          >
+            <mat-icon>qr_code_2</mat-icon>
+            Check in KSeF
+          </a>
+        }
       </div>
     </section>
   }

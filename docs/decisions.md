@@ -372,3 +372,14 @@ The app sets `Content-Security-Policy` (only its own scripts; inline styles allo
 ## Migrations run before the new version starts
 
 `scripts/deploy.ps1` runs the EF Core migration bundle from the new image against the production database, then switches versions and waits for the health check; if the new version isn't healthy, it switches back. Migrations are additive, so the previous version keeps working on the migrated schema. No migrations at application startup (decided in week 1).
+
+## QR verification code (KOD I) on the PDF, from the exact file sent
+
+An invoice sent to KSeF that reaches the buyer another way (a PDF, a printout) must carry the Ministry's QR code (`kody-qr.md`): a link `{qr address}/invoice/{seller NIP}/{issue date DD-MM-RRRR}/{SHA-256 of the invoice file, Base64URL}`, with the KSeF number under the code, or `OFFLINE` while KSeF hasn't given one yet.
+
+- **The hash is of the file sent, so that file is kept** (`KsefInvoiceFiles`, next to the UPO). The XML can't be written again identically: its header holds the time it was made (`DataWytworzeniaFa`), so a new one has a different hash and the Ministry's page says the document doesn't match. Keeping it also fixes the "Download XML" button: for a sent invoice it now gives the buyer the file KSeF has, not a fresh copy that differs from it.
+- **Only invoices whose file is in KSeF get a code**: sent (label `OFFLINE`) or accepted (the KSeF number). A rejected invoice isn't in KSeF.
+- **Vector QR code** (QRCoder's SVG, drawn by QuestPDF): sharp at any print size. QRCoder 1.8.1 rather than 1.9.0, which was 8 days old.
+- The link per environment comes from `KsefOptions.VerificationAddress`; the app shows it as "Check in KSeF" on the invoice page too.
+
+Checked end to end against KSeF TEST: the invoice was accepted, the QR code decoded from the rendered PDF was exactly the link, and the Ministry's page said "Faktura znajduje się w KSeF … Dokument przesłany do KSeF jest zgodny z dokumentem, dla którego wygenerowano link weryfikacyjny: Tak". The tests build the documentation's own example link byte for byte.

@@ -89,6 +89,7 @@ const DRAFT: Invoice = {
     acceptedAt: null,
     error: null,
     hasUpo: false,
+    verificationUrl: null,
   },
 };
 
