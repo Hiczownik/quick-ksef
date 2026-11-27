@@ -7,6 +7,7 @@
         mat-button
         [routerLink]="link.path"
         routerLinkActive="active"
+        [routerLinkActiveOptions]="{ exact: link.path === '/' }"
         [attr.aria-label]="link.label"
       >
         <mat-icon>{{ link.icon }}</mat-icon>

@@ -1,0 +1,134 @@
+<h1>Welcome, {{ user()?.email }}</h1>
+
+@if (loading()) {
+  <mat-progress-bar mode="indeterminate" />
+}
+
+@if (error(); as message) {
+  <p class="form-error" role="alert">{{ message }}</p>
+}
+
+@if (data(); as dashboard) {
+  @if (isNew()) {
+    <mat-card appearance="outlined" class="first-steps">
+      <mat-card-content>
+        <p>Three steps to your first invoice:</p>
+        <ol>
+          <li>
+            Fill in your <a routerLink="/company">company profile</a> (NIP, address, bank account).
+          </li>
+          <li>
+            Add a <a routerLink="/contractors/new">contractor</a>: type their NIP and the rest is
+            filled in from the VAT register.
+          </li>
+          <li>Create an <a routerLink="/invoices/new">invoice</a>, check the PDF and issue it.</li>
+        </ol>
+      </mat-card-content>
+    </mat-card>
+  } @else {
+    <div class="tiles">
+      <section class="tile" aria-labelledby="tile-month">
+        <h2 id="tile-month">Sales this month</h2>
+        <p class="value">{{ formatAmount(thisMonth()?.net ?? 0) }} {{ dashboard.currency }}</p>
+        <p class="detail">
+          net · {{ plural(thisMonth()?.invoiceCount ?? 0, 'invoice', 'invoices') }}
+        </p>
+      </section>
+
+      <a
+        class="tile link"
+        [routerLink]="['/invoices']"
+        [queryParams]="{ payment: PaymentFilter.Unpaid }"
+        aria-labelledby="tile-unpaid"
+      >
+        <h2 id="tile-unpaid">Unpaid</h2>
+        <p class="value">{{ formatAmount(dashboard.unpaid.gross) }} {{ dashboard.currency }}</p>
+        <p class="detail">{{ plural(dashboard.unpaid.count, 'invoice', 'invoices') }} to be paid</p>
+      </a>
+
+      <a
+        class="tile link"
+        [class.alert]="dashboard.overdue.count > 0"
+        [routerLink]="['/invoices']"
+        [queryParams]="{ payment: PaymentFilter.Overdue }"
+        aria-labelledby="tile-overdue"
+      >
+        <h2 id="tile-overdue">
+          @if (dashboard.overdue.count > 0) {
+            <mat-icon aria-hidden="true">warning</mat-icon>
+          }
+          Overdue
+        </h2>
+        <p class="value">{{ formatAmount(dashboard.overdue.gross) }} {{ dashboard.currency }}</p>
+        <p class="detail">{{ plural(dashboard.overdue.count, 'invoice', 'invoices') }} past due</p>
+      </a>
+
+      <a class="tile link" routerLink="/invoices" aria-labelledby="tile-ksef">
+        <h2 id="tile-ksef">Not in KSeF</h2>
+        <p class="value">{{ dashboard.notInKsef }}</p>
+        <p class="detail">
+          issued, not sent or not accepted
+          @if (dashboard.drafts > 0) {
+            · {{ plural(dashboard.drafts, 'draft', 'drafts') }}
+          }
+        </p>
+      </a>
+    </div>
+
+    <mat-card appearance="outlined">
+      <mat-card-header>
+        <mat-card-title>Net sales per month</mat-card-title>
+        <mat-card-subtitle>Last 12 months, by issue date</mat-card-subtitle>
+      </mat-card-header>
+      <mat-card-content>
+        <app-revenue-chart [months]="dashboard.months" [currency]="dashboard.currency" />
+      </mat-card-content>
+    </mat-card>
+
+    <mat-card appearance="outlined">
+      <mat-card-header>
+        <mat-card-title>Overdue invoices</mat-card-title>
+        <mat-card-subtitle>The longest overdue first</mat-card-subtitle>
+      </mat-card-header>
+      <mat-card-content>
+        @if (dashboard.mostOverdue.length) {
+          <table class="overdue">
+            <thead>
+              <tr>
+                <th scope="col">Number</th>
+                <th scope="col" class="optional">Buyer</th>
+                <th scope="col" class="optional">Due</th>
+                <th scope="col" class="amount">Overdue by</th>
+                <th scope="col" class="amount">Gross</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (invoice of dashboard.mostOverdue; track invoice.id) {
+                <tr>
+                  <td>
+                    <a [routerLink]="['/invoices', invoice.id]">{{ invoice.number }}</a>
+                  </td>
+                  <td class="optional">{{ invoice.buyerName }}</td>
+                  <td class="optional">{{ invoice.dueDate }}</td>
+                  <td class="amount">{{ plural(invoice.daysOverdue, 'day', 'days') }}</td>
+                  <td class="amount">{{ formatAmount(invoice.gross) }} {{ dashboard.currency }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+          @if (dashboard.overdue.count > dashboard.mostOverdue.length) {
+            <a
+              class="see-all"
+              [routerLink]="['/invoices']"
+              [queryParams]="{ payment: PaymentFilter.Overdue }"
+            >
+              See all {{ dashboard.overdue.count }} overdue invoices
+            </a>
+          }
+        } @else {
+          <p class="nothing">Nothing overdue.</p>
+        }
+      </mat-card-content>
+    </mat-card>
+  }
+}
