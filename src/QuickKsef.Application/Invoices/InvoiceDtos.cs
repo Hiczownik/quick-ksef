@@ -43,7 +43,8 @@ public sealed record InvoiceDto(
     decimal NetTotal,
     decimal VatTotal,
     decimal GrossTotal,
-    KsefInfoDto Ksef)
+    KsefInfoDto Ksef,
+    DateOnly? PaidOn = null)
 {
     /// <param name="hasUpo">Whether the UPO is stored; it's in its own table, so the caller looks it up.</param>
     /// <param name="verificationUrl">The KSeF verification link (KOD I), when the invoice is in KSeF.</param>
@@ -70,7 +71,8 @@ public sealed record InvoiceDto(
         invoice.VatTotal,
         invoice.GrossTotal,
         new KsefInfoDto(
-            invoice.KsefStatus, invoice.KsefNumber?.Value, invoice.KsefAcceptedAt, invoice.KsefError, hasUpo, verificationUrl));
+            invoice.KsefStatus, invoice.KsefNumber?.Value, invoice.KsefAcceptedAt, invoice.KsefError, hasUpo, verificationUrl),
+        invoice.PaidOn);
 }
 
 /// <summary>The invoice's way into KSeF, for the invoice page.</summary>
@@ -98,4 +100,5 @@ public sealed record InvoiceSummaryDto(
     string BuyerNip,
     decimal GrossTotal,
     string Currency,
-    KsefStatus KsefStatus);
+    KsefStatus KsefStatus,
+    DateOnly? PaidOn);

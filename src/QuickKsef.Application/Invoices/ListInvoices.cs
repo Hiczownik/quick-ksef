@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using QuickKsef.Application.Common;
+using QuickKsef.Domain.Common;
 using QuickKsef.Domain.Invoices;
 
 namespace QuickKsef.Application.Invoices;
@@ -7,16 +8,29 @@ namespace QuickKsef.Application.Invoices;
 /// <param name="Search">Part of the invoice number or the buyer's name.</param>
 /// <param name="IssuedFrom">Issue date from (inclusive). Drafts have no issue date, so a date filter hides them.</param>
 /// <param name="IssuedTo">Issue date to (inclusive).</param>
+/// <param name="Payment">Only paid, unpaid or overdue invoices; any of them means issued ones only.</param>
 public sealed record ListInvoicesQuery(
     InvoiceStatus? Status,
     DateOnly? IssuedFrom,
     DateOnly? IssuedTo,
     string? Search,
     int? Page,
-    int? PageSize);
+    int? PageSize,
+    PaymentFilter? Payment = null);
+
+public enum PaymentFilter
+{
+    Paid,
+
+    /// <summary>Not paid yet, overdue or not.</summary>
+    Unpaid,
+
+    /// <summary>Not paid and past the due date.</summary>
+    Overdue,
+}
 
 /// <summary>Drafts first (newest first), then issued invoices from the newest number.</summary>
-public sealed class ListInvoicesHandler(IApplicationDbContext db, ICurrentUser currentUser)
+public sealed class ListInvoicesHandler(IApplicationDbContext db, ICurrentUser currentUser, TimeProvider timeProvider)
 {
     public async Task<PagedList<InvoiceSummaryDto>> HandleAsync(ListInvoicesQuery query, CancellationToken cancellationToken)
     {
@@ -39,6 +53,18 @@ public sealed class ListInvoicesHandler(IApplicationDbContext db, ICurrentUser c
             invoices = invoices.Where(i => i.IssueDate <= to);
         }
 
+        if (query.Payment is { } payment)
+        {
+            var today = PolishCalendar.Today(timeProvider);
+            invoices = payment switch
+            {
+                PaymentFilter.Paid => invoices.Where(i => i.Status == InvoiceStatus.Issued && i.PaidOn != null),
+                PaymentFilter.Unpaid => invoices.Where(i => i.Status == InvoiceStatus.Issued && i.PaidOn == null),
+                // The same rule as Invoice.IsOverdue, written so SQL Server can run it.
+                _ => invoices.Where(i => i.Status == InvoiceStatus.Issued && i.PaidOn == null && i.DueDate < today),
+            };
+        }
+
         var search = query.Search?.Trim();
         if (!string.IsNullOrEmpty(search))
         {
@@ -58,12 +84,12 @@ public sealed class ListInvoicesHandler(IApplicationDbContext db, ICurrentUser c
             .Select(i => new
             {
                 i.Id, i.Number, i.Status, i.IssueDate, i.SaleDate, i.DueDate,
-                BuyerName = i.Buyer.Name, BuyerNip = i.Buyer.Nip, i.GrossTotal, i.Currency, i.KsefStatus,
+                BuyerName = i.Buyer.Name, BuyerNip = i.Buyer.Nip, i.GrossTotal, i.Currency, i.KsefStatus, i.PaidOn,
             })
             .ToListAsync(cancellationToken);
 
         var items = rows.ConvertAll(r => new InvoiceSummaryDto(
-            r.Id, r.Number, r.Status, r.IssueDate, r.SaleDate, r.DueDate, r.BuyerName, r.BuyerNip.Value, r.GrossTotal, r.Currency, r.KsefStatus));
+            r.Id, r.Number, r.Status, r.IssueDate, r.SaleDate, r.DueDate, r.BuyerName, r.BuyerNip.Value, r.GrossTotal, r.Currency, r.KsefStatus, r.PaidOn));
 
         return new PagedList<InvoiceSummaryDto>(items, page, pageSize, totalCount);
     }

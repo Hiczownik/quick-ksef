@@ -29,3 +29,15 @@ export function addDays(isoDate: string, days: number): string {
     .toISOString()
     .slice(0, ISO_DATE_LENGTH);
 }
+
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+function utcDay(isoDate: string): number {
+  const [year = 0, month = 1, day = 1] = isoDate.split('-').map(Number);
+  return Date.UTC(year, month - MONTH_OFFSET, day);
+}
+
+/** Whole calendar days from one date to another: ("2026-11-24", "2026-11-27") → 3; negative when `to` is earlier. */
+export function daysBetween(from: string, to: string): number {
+  return Math.round((utcDay(to) - utcDay(from)) / MS_PER_DAY);
+}

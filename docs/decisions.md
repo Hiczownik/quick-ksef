@@ -383,3 +383,12 @@ An invoice sent to KSeF that reaches the buyer another way (a PDF, a printout) m
 - The link per environment comes from `KsefOptions.VerificationAddress`; the app shows it as "Check in KSeF" on the invoice page too.
 
 Checked end to end against KSeF TEST: the invoice was accepted, the QR code decoded from the rendered PDF was exactly the link, and the Ministry's page said "Faktura znajduje się w KSeF … Dokument przesłany do KSeF jest zgodny z dokumentem, dla którego wygenerowano link weryfikacyjny: Tak". The tests build the documentation's own example link byte for byte.
+
+## Payments: a date, and "overdue" is computed
+
+The dashboard needs unpaid and overdue invoices, so an issued invoice can be marked paid (with the day the money arrived) or unpaid again.
+
+- **Only the payment date is stored** (`PaidOn`). "Overdue" depends on today, so it's computed: issued, unpaid, and the due date is before today in Poland. A stored flag would need a nightly job to stay true. The rule is in `Invoice.IsOverdue`, repeated as a query for the list filter (`?payment=Overdue`), and in the Angular `paymentStateOf` for the badge.
+- **Payment status may change after issuing**, unlike everything else on the invoice: it isn't part of what the invoice says, and it isn't in the FA(3) XML or KSeF.
+- A payment date **can be before the issue date** (paid in advance, cash at the counter) but **not in the future**.
+- The endpoints return the whole invoice through `GetInvoiceHandler`, so the page keeps its UPO button and KSeF link after the change.

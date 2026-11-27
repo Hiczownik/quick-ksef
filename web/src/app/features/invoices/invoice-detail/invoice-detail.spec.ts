@@ -58,6 +58,7 @@ const DRAFT: Invoice = {
     hasUpo: false,
     verificationUrl: null,
   },
+  paidOn: null,
 };
 
 const ISSUED: Invoice = {
@@ -90,6 +91,8 @@ describe('InvoiceDetail', () => {
     issue: vi.fn<(id: string) => Promise<Invoice>>(),
     downloadPdf: vi.fn<(id: string) => Promise<DownloadedFile>>(),
     sendToKsef: vi.fn<(id: string) => Promise<Invoice>>(),
+    markPaid: vi.fn<(id: string, paidOn: string) => Promise<Invoice>>(),
+    markUnpaid: vi.fn<(id: string) => Promise<Invoice>>(),
   };
   /** The confirm dialog answers "yes" unless a test says otherwise. */
   const dialogAnswer = { value: true };
@@ -264,6 +267,95 @@ describe('InvoiceDetail', () => {
       expect(textOf(fixture, '.ksef')).toContain('correction invoice');
       expect(textOf(fixture, '.ksef-error')).toBe('440 Duplikat faktury');
       expect(ksefButtons()).toEqual([]);
+    });
+  });
+
+  describe('payment', () => {
+    // 27 November 2026, midday in Poland. Only Date is faked: Angular's own timers stay real.
+    const NOW = new Date('2026-11-27T11:00:00Z');
+    const TODAY = '2026-11-27';
+    const PAST_DUE = '2026-11-20';
+    const PAID_ON = '2026-11-25';
+
+    const panelText = (): string => textOf(fixture, '.payment-message');
+
+    function clickPanelButton(text: string): void {
+      const button = Array.from(
+        (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>(
+          '.payment button',
+        ),
+      ).find((element) => element.textContent?.includes(text));
+      if (!button) {
+        throw new Error(`No "${text}" button in the payment panel.`);
+      }
+      button.click();
+    }
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(NOW);
+    });
+
+    afterEach(() => vi.useRealTimers());
+
+    it('is not shown for a draft', async () => {
+      await render(DRAFT);
+
+      expect((fixture.nativeElement as HTMLElement).querySelector('.payment')).toBeNull();
+    });
+
+    it('marks an unpaid invoice as paid today by default', async () => {
+      invoices.markPaid.mockResolvedValue({ ...ISSUED, paidOn: TODAY });
+      await render(ISSUED);
+      expect(panelText()).toBe(`Not paid yet. Due ${ISSUED.dueDate}.`);
+
+      clickPanelButton('Mark as paid');
+      await fixture.whenStable();
+
+      expect(invoices.markPaid).toHaveBeenCalledWith(ISSUED.id, TODAY);
+      expect(panelText()).toBe(`Paid on ${TODAY}.`);
+    });
+
+    it('says how long an unpaid invoice is overdue', async () => {
+      await render({ ...ISSUED, dueDate: PAST_DUE });
+
+      expect(panelText()).toBe(`Overdue: due ${PAST_DUE}, 7 days ago.`);
+      expect((fixture.nativeElement as HTMLElement).querySelector('.payment')?.classList).toContain(
+        'overdue',
+      );
+    });
+
+    it('takes a payment back', async () => {
+      invoices.markUnpaid.mockResolvedValue(ISSUED);
+      await render({ ...ISSUED, paidOn: PAID_ON });
+      expect(panelText()).toBe(`Paid on ${PAID_ON}.`);
+
+      clickPanelButton('Mark as unpaid');
+      await fixture.whenStable();
+
+      expect(invoices.markUnpaid).toHaveBeenCalledWith(ISSUED.id);
+      expect(panelText()).toBe(`Not paid yet. Due ${ISSUED.dueDate}.`);
+    });
+
+    it('shows the server rejecting the date under the date field', async () => {
+      invoices.markPaid.mockRejectedValue(
+        new HttpErrorResponse({
+          status: HttpStatusCode.BadRequest,
+          error: {
+            title: 'The payment date is in the future.',
+            errors: { paidOn: ["The payment date can't be in the future."] },
+          },
+        }),
+      );
+      await render(ISSUED);
+
+      clickPanelButton('Mark as paid');
+      await fixture.whenStable();
+
+      expect(textOf(fixture, '.payment mat-error')).toBe(
+        "The payment date can't be in the future.",
+      );
+      expect((fixture.nativeElement as HTMLElement).querySelector('[role=alert]')).toBeNull();
     });
   });
 });

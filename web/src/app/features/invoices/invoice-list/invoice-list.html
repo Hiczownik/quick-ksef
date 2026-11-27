@@ -17,6 +17,16 @@
     <mat-button-toggle [value]="InvoiceStatus.Issued">Issued</mat-button-toggle>
   </mat-button-toggle-group>
 
+  <mat-form-field class="payment-filter" subscriptSizing="dynamic">
+    <mat-label>Payment</mat-label>
+    <mat-select [formControl]="payment">
+      <mat-option [value]="ANY_PAYMENT">Any</mat-option>
+      <mat-option [value]="PaymentFilter.Unpaid">Unpaid</mat-option>
+      <mat-option [value]="PaymentFilter.Overdue">Overdue</mat-option>
+      <mat-option [value]="PaymentFilter.Paid">Paid</mat-option>
+    </mat-select>
+  </mat-form-field>
+
   <mat-form-field class="search" subscriptSizing="dynamic">
     <mat-label>Search by number or buyer</mat-label>
     <mat-icon matPrefix>search</mat-icon>
@@ -70,6 +80,13 @@
         </td>
       </ng-container>
 
+      <ng-container matColumnDef="payment">
+        <th mat-header-cell *matHeaderCellDef>Payment</th>
+        <td mat-cell *matCellDef="let invoice">
+          <app-payment-status [invoice]="invoice" />
+        </td>
+      </ng-container>
+
       <ng-container matColumnDef="ksef">
         <th mat-header-cell *matHeaderCellDef class="optional">KSeF</th>
         <td mat-cell *matCellDef="let invoice" class="optional">
@@ -100,7 +117,7 @@
 
       <tr class="mat-row" *matNoDataRow>
         <td class="mat-cell empty" [attr.colspan]="columns.length">
-          @if (search.value || status.value !== ALL_STATUSES) {
+          @if (search.value || status.value !== ALL_STATUSES || payment.value !== ANY_PAYMENT) {
             No invoices match these filters.
           } @else {
             No invoices yet. <a routerLink="new">Create the first one.</a>

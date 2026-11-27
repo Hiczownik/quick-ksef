@@ -20,10 +20,11 @@ public sealed class InvoicesController : ApiControllerBase
         [FromQuery] string? search,
         [FromQuery] int? page,
         [FromQuery] int? pageSize,
+        [FromQuery] PaymentFilter? payment,
         [FromServices] ListInvoicesHandler handler,
         CancellationToken cancellationToken)
     {
-        var query = new ListInvoicesQuery(status, issuedFrom, issuedTo, search, page, pageSize);
+        var query = new ListInvoicesQuery(status, issuedFrom, issuedTo, search, page, pageSize, payment);
         return await handler.HandleAsync(query, cancellationToken);
     }
 
@@ -142,6 +143,36 @@ public sealed class InvoicesController : ApiControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Issue(Guid id, [FromServices] IssueInvoiceHandler handler, CancellationToken cancellationToken)
+    {
+        var result = await handler.HandleAsync(id, cancellationToken);
+
+        return result.IsSuccess ? Ok(result.Value) : ToProblem(result.Error!);
+    }
+
+    /// <summary>Records that the buyer paid the invoice, and when. Can be changed or taken back later.</summary>
+    [HttpPut("{id:guid}/payment")]
+    [ProducesResponseType<InvoiceDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> MarkPaid(
+        Guid id,
+        MarkInvoicePaidCommand command,
+        [FromServices] MarkInvoicePaidHandler handler,
+        CancellationToken cancellationToken)
+    {
+        var result = await handler.HandleAsync(id, command, cancellationToken);
+
+        return result.IsSuccess ? Ok(result.Value) : ToProblem(result.Error!);
+    }
+
+    /// <summary>Marks the invoice as unpaid again, e.g. after marking the wrong one.</summary>
+    [HttpDelete("{id:guid}/payment")]
+    [ProducesResponseType<InvoiceDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> MarkUnpaid(
+        Guid id, [FromServices] MarkInvoiceUnpaidHandler handler, CancellationToken cancellationToken)
     {
         var result = await handler.HandleAsync(id, cancellationToken);
 

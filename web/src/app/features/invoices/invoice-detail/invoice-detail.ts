@@ -9,15 +9,20 @@ import {
   OnInit,
   signal,
 } from '@angular/core';
+import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatDialog } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { Notifier } from '../../../shared/notifier';
 import { Router, RouterLink } from '@angular/router';
-import { toProblemDetails } from '../../../core/api/problem-details';
+import { applyServerErrors, toProblemDetails } from '../../../core/api/problem-details';
+import { daysBetween, todayInPoland } from '../../../shared/dates';
+import { errorMessage } from '../../../shared/forms/error-message';
 import { confirm } from '../../../shared/confirm-dialog/confirm-dialog';
 import { saveFile } from '../../../shared/download';
 import { formatBankAccount } from '../../../shared/forms/polish-validators';
@@ -35,6 +40,7 @@ import {
   PaymentMethod,
 } from '../invoices.service';
 import { KSEF_MESSAGES, KSEF_TONES } from '../ksef-status';
+import { PaymentState, paymentStateOf, PaymentStatusBadge } from '../payment-status';
 
 /** How often the page asks the API again while a background job is sending the invoice to KSeF. */
 export const KSEF_POLL_INTERVAL_MS = 2000;
@@ -58,7 +64,11 @@ const PAYMENT_LABELS: Readonly<Record<PaymentMethod, string>> = {
     MatIconModule,
     MatProgressBarModule,
     MatProgressSpinnerModule,
+    MatFormFieldModule,
+    MatInputModule,
+    ReactiveFormsModule,
     InvoiceStatusBadge,
+    PaymentStatusBadge,
   ],
   templateUrl: './invoice-detail.html',
   styleUrl: './invoice-detail.scss',
@@ -87,6 +97,30 @@ export class InvoiceDetail implements OnInit {
   protected readonly error = signal<string | null>(null);
 
   protected readonly isDraft = computed(() => this.invoice()?.status === InvoiceStatus.Draft);
+
+  protected readonly today = todayInPoland();
+  protected readonly errorMessage = errorMessage;
+  /** "Mark as paid": the day the money arrived, today unless changed. */
+  protected readonly paymentForm = new FormGroup({
+    paidOn: new FormControl(this.today, { nonNullable: true, validators: Validators.required }),
+  });
+  protected readonly paymentState = computed(() => {
+    const invoice = this.invoice();
+    return invoice ? paymentStateOf(invoice, this.today) : null;
+  });
+  protected readonly paymentMessage = computed(() => {
+    const invoice = this.invoice();
+    switch (this.paymentState()) {
+      case PaymentState.Paid:
+        return `Paid on ${invoice?.paidOn}.`;
+      case PaymentState.Overdue: {
+        const days = invoice ? daysBetween(invoice.dueDate, this.today) : 0;
+        return `Overdue: due ${invoice?.dueDate}, ${days} ${days === 1 ? 'day' : 'days'} ago.`;
+      }
+      default:
+        return `Not paid yet. Due ${invoice?.dueDate}.`;
+    }
+  });
 
   protected readonly ksefStatus = computed(() => this.invoice()?.ksef.status ?? KsefStatus.NotSent);
   protected readonly ksefMessage = computed(() => KSEF_MESSAGES[this.ksefStatus()]);
@@ -229,6 +263,35 @@ export class InvoiceDetail implements OnInit {
     await this.run(async () => {
       const file = await this.invoices.downloadXml(this.id());
       saveFile(file.content, file.fileName);
+    });
+  }
+
+  protected async markPaid(): Promise<void> {
+    if (this.paymentForm.invalid) {
+      this.paymentForm.markAllAsTouched();
+      return;
+    }
+    this.busy.set(true);
+    this.error.set(null);
+    try {
+      this.invoice.set(
+        await this.invoices.markPaid(this.id(), this.paymentForm.controls.paidOn.value),
+      );
+      this.notifier.show('Marked as paid.');
+    } catch (error) {
+      // A date in the future comes back as a field error and shows under the date.
+      const [message] = applyServerErrors(this.paymentForm, toProblemDetails(error));
+      this.error.set(message ?? null);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected async markUnpaid(): Promise<void> {
+    await this.run(async () => {
+      this.invoice.set(await this.invoices.markUnpaid(this.id()));
+      this.paymentForm.reset();
+      this.notifier.show('Marked as unpaid.');
     });
   }
 
