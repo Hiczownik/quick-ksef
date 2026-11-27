@@ -85,7 +85,7 @@ web/                         Angular app
 - [x] Correction invoices: before/after lines, KOR series, FA(3) KOR accepted by KSeF TEST
 - [x] Deployment setup: Docker image, compose behind FileHolder's Caddy, deploy script, Azure SQL free tier (docs/deployment.md)
 - [ ] First deployment to quickksef.fileholder.app (Azure account, DNS, FileHolder Caddy, server .env)
-- [ ] README with screenshots and architecture diagram
+- [x] README with screenshots and architecture diagram
 
 ## Out of scope
 
