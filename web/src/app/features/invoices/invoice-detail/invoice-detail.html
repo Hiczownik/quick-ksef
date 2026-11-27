@@ -220,6 +220,9 @@
             <th>Net</th>
             <th>VAT</th>
             <th>Gross</th>
+            @if (isInForeignCurrency()) {
+              <th>VAT in PLN</th>
+            }
           </tr>
         </thead>
         <tbody>
@@ -229,6 +232,9 @@
               <td>{{ formatAmount(total.net) }}</td>
               <td>{{ formatAmount(total.vat) }}</td>
               <td>{{ formatAmount(total.gross) }}</td>
+              @if (isInForeignCurrency()) {
+                <td>{{ total.vatPln === null ? '—' : formatAmount(total.vatPln) }}</td>
+              }
             </tr>
           }
         </tbody>
@@ -238,12 +244,27 @@
             <td>{{ formatAmount(inv.netTotal) }}</td>
             <td>{{ formatAmount(inv.vatTotal) }}</td>
             <td>{{ formatAmount(inv.grossTotal) }}</td>
+            @if (isInForeignCurrency()) {
+              <td>{{ inv.vatTotalPln === null ? '—' : formatAmount(inv.vatTotalPln) }}</td>
+            }
           </tr>
         </tfoot>
       </table>
       <p class="to-pay">
         To pay: <strong>{{ formatAmount(inv.grossTotal) }} {{ inv.currency }}</strong>
       </p>
+      @if (isInForeignCurrency()) {
+        <p class="exchange-rate">
+          @if (inv.exchangeRate; as rate) {
+            VAT converted at the NBP average rate:
+            <strong>1 {{ rate.currency }} = {{ formatRate(rate.rate) }} PLN</strong>
+            (table {{ rate.tableNumber }} of {{ rate.effectiveDate }}).
+          } @else {
+            Amounts in {{ inv.currency }}. The NBP rate for the VAT in PLN is fixed when the invoice
+            is issued.
+          }
+        </p>
+      }
     </section>
   </div>
 

@@ -103,16 +103,19 @@ internal sealed class Fa3InvoiceWriter : IInvoiceXmlWriter
             new XElement(Ns + "P_2", invoice.Number),
             // The sale date goes on the invoice only when it differs from the issue date (art. 106e ust. 1 pkt 3).
             invoice.SaleDate != invoice.IssueDate ? new XElement(Ns + "P_6", Date(invoice.SaleDate)) : null,
-            RateTotals(summary),
+            RateTotals(summary, invoice.IsInForeignCurrency),
             new XElement(Ns + "P_15", Money(invoice.GrossTotal)),
             Annotations(invoice, isExempt),
             new XElement(Ns + "RodzajFaktury", "VAT"),
-            invoice.Lines.OrderBy(l => l.Position).Select(Line),
+            invoice.Lines.OrderBy(l => l.Position).Select(line => Line(line, invoice.ExchangeRate)),
             Payment(invoice));
     }
 
-    /// <summary>Net and VAT totals per rate, in schema order.</summary>
-    private static IEnumerable<XElement> RateTotals(IReadOnlyList<VatRateTotal> summary) =>
+    /// <summary>
+    /// Net and VAT totals per rate, in schema order. On a foreign-currency invoice each VAT amount is followed by
+    /// the same VAT in PLN (P_14_1W…), which the VAT act requires (art. 106e ust. 11).
+    /// </summary>
+    private static IEnumerable<XElement> RateTotals(IReadOnlyList<VatRateTotal> summary, bool inForeignCurrency) =>
         Rates.SelectMany(fields =>
         {
             var total = summary.FirstOrDefault(s => s.VatRate == fields.Rate);
@@ -121,9 +124,17 @@ internal sealed class Fa3InvoiceWriter : IInvoiceXmlWriter
                 return [];
             }
 
-            return fields.VatField is null
-                ? [new XElement(Ns + fields.NetField, Money(total.Net))]
-                : new[] { new XElement(Ns + fields.NetField, Money(total.Net)), new XElement(Ns + fields.VatField, Money(total.Vat)) };
+            if (fields.VatField is null)
+            {
+                return [new XElement(Ns + fields.NetField, Money(total.Net))];
+            }
+
+            return new[]
+            {
+                new XElement(Ns + fields.NetField, Money(total.Net)),
+                new XElement(Ns + fields.VatField, Money(total.Vat)),
+                inForeignCurrency ? new XElement(Ns + fields.VatField + "W", Money(total.VatPln!.Value)) : null,
+            }.OfType<XElement>();
         });
 
     private static XElement Annotations(Invoice invoice, bool isExempt) =>
@@ -140,7 +151,8 @@ internal sealed class Fa3InvoiceWriter : IInvoiceXmlWriter
             new XElement(Ns + "P_23", No), // simplified triangular procedure
             new XElement(Ns + "PMarzy", new XElement(Ns + "P_PMarzyN", Yes)));
 
-    private static XElement Line(InvoiceLine line) =>
+    /// <param name="rate">On a foreign-currency invoice, the rate used for the VAT in PLN (KursWaluty).</param>
+    private static XElement Line(InvoiceLine line, ExchangeRate? rate) =>
         new(Ns + "FaWiersz",
             new XElement(Ns + "NrWierszaFa", line.Position),
             new XElement(Ns + "P_7", line.Name),
@@ -148,7 +160,8 @@ internal sealed class Fa3InvoiceWriter : IInvoiceXmlWriter
             new XElement(Ns + "P_8B", Quantity(line.Quantity)),
             new XElement(Ns + "P_9A", Money(line.UnitNetPrice)),
             new XElement(Ns + "P_11", Money(line.NetAmount)),
-            new XElement(Ns + "P_12", FieldsFor(line.VatRate).P12));
+            new XElement(Ns + "P_12", FieldsFor(line.VatRate).P12),
+            rate is null ? null : new XElement(Ns + "KursWaluty", Quantity(rate.Rate)));
 
     private static XElement Payment(Invoice invoice) =>
         new(Ns + "Platnosc",

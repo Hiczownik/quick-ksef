@@ -85,6 +85,14 @@ export function formatAmount(amount: number): string {
   return formatGrosze(BigInt(Math.round(amount * Number(GROSZE_PER_ZLOTY))));
 }
 
+/** NBP publishes table A rates with 4 decimal places. */
+const RATE_DECIMALS = 4;
+
+/** An exchange rate in the Polish style NBP prints it: 4.4802 → "4,4802", 4.5 → "4,5000". */
+export function formatRate(rate: number): string {
+  return rate.toFixed(RATE_DECIMALS).replace('.', ',');
+}
+
 /** A number from the API back into form text, in the Polish style the user typed it: 1.5 → "1,5". */
 export function toInputText(value: number): string {
   return String(value).replace('.', ',');

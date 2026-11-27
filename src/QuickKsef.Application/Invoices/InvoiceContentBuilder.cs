@@ -54,6 +54,7 @@ internal static class InvoiceContentBuilder
             request.PaymentMethod,
             request.VatExemptionBasis,
             lines,
-            errors);
+            errors,
+            request.Currency);
     }
 }

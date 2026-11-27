@@ -45,6 +45,19 @@
           <mat-error>{{ errorMessage(form.controls.dueDate) }}</mat-error>
         </mat-form-field>
 
+        <mat-form-field class="currency">
+          <mat-label>Currency</mat-label>
+          <mat-select formControlName="currency">
+            @for (code of currencies; track code) {
+              <mat-option [value]="code">{{ code }}</mat-option>
+            }
+          </mat-select>
+          @if (form.controls.currency.value !== PLN) {
+            <mat-hint>VAT also in PLN, at the NBP rate</mat-hint>
+          }
+          <mat-error>{{ errorMessage(form.controls.currency) }}</mat-error>
+        </mat-form-field>
+
         <div class="payment">
           <span class="payment-label" id="payment-label">Payment</span>
           <mat-button-toggle-group
@@ -178,7 +191,8 @@
         </tfoot>
       </table>
       <p class="to-pay">
-        To pay: <strong>{{ formatGrosze(totals().gross) }} PLN</strong>
+        To pay:
+        <strong>{{ formatGrosze(totals().gross) }} {{ form.controls.currency.value }}</strong>
       </p>
     </section>
 

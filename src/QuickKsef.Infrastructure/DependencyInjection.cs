@@ -22,6 +22,7 @@ using QuickKsef.Infrastructure.Pdf;
 using QuickKsef.Infrastructure.Identity;
 using QuickKsef.Infrastructure.Persistence;
 using QuickKsef.Infrastructure.VatWhiteList;
+using QuickKsef.Infrastructure.Nbp;
 
 namespace QuickKsef.Infrastructure;
 
@@ -48,6 +49,7 @@ public static class DependencyInjection
 
         AddIdentity(services);
         AddVatWhiteList(services);
+        AddExchangeRates(services);
         AddKsef(services, configuration);
         AddSecrets(services);
         AddBackgroundJobs(services, configuration, connectionString);
@@ -166,6 +168,24 @@ public static class DependencyInjection
         services.AddScoped<KsefEncryption>();
         services.AddScoped<KsefAuthenticator>();
         services.AddScoped<IKsefClient, KsefClient>();
+    }
+
+    private static void AddExchangeRates(IServiceCollection services)
+    {
+        services.AddOptions<NbpOptions>()
+            .BindConfiguration(NbpOptions.SectionName)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        services.AddHttpClient<IExchangeRates, NbpExchangeRates>((sp, http) =>
+                http.BaseAddress = sp.GetRequiredService<IOptions<NbpOptions>>().Value.BaseAddress)
+            .AddStandardResilienceHandler(resilience =>
+            {
+                // The user is waiting for "Issue": a few quick tries, then a clear message to try again.
+                resilience.AttemptTimeout.Timeout = TimeSpan.FromSeconds(5);
+                resilience.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(15);
+                resilience.Retry.MaxRetryAttempts = 2;
+            });
     }
 
     private static void AddVatWhiteList(IServiceCollection services)

@@ -31,7 +31,7 @@ public class InvoicePdfGeneratorTests
             new InvoiceLineDto(1, "Programowanie", 10m, "h", 150m, "23", 1500m),
             new InvoiceLineDto(2, "Szkolenie", 1.5m, "usł.", 100m, "zw", 150m),
         ],
-        [new VatRateTotalDto("23", 1500m, 345m, 1845m), new VatRateTotalDto("zw", 150m, 0m, 150m)],
+        [new VatRateTotalDto("23", 1500m, 345m, 1845m, 345m), new VatRateTotalDto("zw", 150m, 0m, 150m, 0m)],
         1650m,
         345m,
         1995m,
@@ -133,5 +133,48 @@ public class InvoicePdfGeneratorTests
         var links = document.GetPages().SelectMany(p => p.GetHyperlinks()).Select(l => l.Uri);
 
         Assert.Contains(VerificationUrl.AbsoluteUri, links);
+    }
+
+    private static InvoiceDto Eur(InvoiceStatus status) => Invoice(status) with
+    {
+        Currency = "EUR",
+        VatSummary =
+        [
+            new VatRateTotalDto("23", 1500m, 345m, 1845m, status == InvoiceStatus.Issued ? 1545.91m : null),
+            new VatRateTotalDto("zw", 150m, 0m, 150m, status == InvoiceStatus.Issued ? 0m : null),
+        ],
+        ExchangeRate = status == InvoiceStatus.Issued
+            ? new ExchangeRateDto("EUR", 4.4809m, "229/A/NBP/2026", new DateOnly(2026, 11, 25))
+            : null,
+        VatTotalPln = status == InvoiceStatus.Issued ? 1545.91m : null,
+    };
+
+    [Fact]
+    public void Foreign_currency_invoice_shows_the_vat_in_pln_and_the_nbp_rate()
+    {
+        var text = TextOf(Eur(InvoiceStatus.Issued));
+
+        Assert.Contains("VAT w PLN", text, StringComparison.Ordinal);
+        Assert.Contains("1 545,91", text, StringComparison.Ordinal);
+        Assert.Contains("1 995,00 EUR", text, StringComparison.Ordinal);
+        Assert.Contains("1 EUR = 4,4809 PLN", text, StringComparison.Ordinal);
+        Assert.Contains("tabela 229/A/NBP/2026 z dnia 2026-11-25", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Foreign_currency_draft_says_the_rate_is_set_when_issuing()
+    {
+        var text = TextOf(Eur(InvoiceStatus.Draft));
+
+        Assert.Contains("zostanie ustalony przy wystawieniu", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Pln_invoice_has_no_pln_column_or_rate()
+    {
+        var text = TextOf(Invoice());
+
+        Assert.DoesNotContain("VAT w PLN", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("kursie NBP", text, StringComparison.Ordinal);
     }
 }

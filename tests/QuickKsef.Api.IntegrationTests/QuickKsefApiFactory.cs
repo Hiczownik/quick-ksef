@@ -6,7 +6,9 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using QuickKsef.Api.IntegrationTests.Contractors;
+using QuickKsef.Api.IntegrationTests.Invoices;
 using QuickKsef.Application.Contractors;
+using QuickKsef.Application.Invoices;
 using QuickKsef.Infrastructure.Persistence;
 using Testcontainers.MsSql;
 
@@ -31,8 +33,12 @@ public sealed class QuickKsefApiFactory : WebApplicationFactory<Program>, IAsync
         builder.UseSetting("RateLimiting:AuthRequestsPerMinute", "100000");
         builder.UseSetting("RateLimiting:VatLookupsPerMinute", "100000");
 
-        // Tests never call the real government API.
-        builder.ConfigureTestServices(services => services.AddSingleton<IVatWhiteList, FakeVatWhiteList>());
+        // Tests never call the real government APIs.
+        builder.ConfigureTestServices(services =>
+        {
+            services.AddSingleton<IVatWhiteList, FakeVatWhiteList>();
+            services.AddSingleton<IExchangeRates, FakeExchangeRates>();
+        });
     }
 
     /// <summary>

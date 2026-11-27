@@ -402,3 +402,13 @@ The start page shows this month's net sales, unpaid and overdue money (each link
 - **The chart is twelve HTML columns**, not a chart library (those add 50–200 kB for one bar chart). It follows the usual rules for a single-series bar chart: thin bars (≤ 24 px) rounded at the top only, one hairline baseline, no legend (the title names the series), the theme's primary color (contrast checked against the surface), every column focusable with its numbers on hover and focus, and the same numbers in a "Show as a table" view, so nothing depends on the tooltip or on color.
 - **The overdue tile** uses the error color only together with a warning icon and the word "Overdue".
 - Checked in a browser with a seeded year of invoices, also at phone width (where adding the Dashboard link had pushed the logout button off the screen; the icon-only nav is now narrower).
+
+## Foreign-currency invoices: NBP rate fixed when issuing
+
+An invoice can be in PLN or any currency of NBP table A (EUR, USD, GBP, CHF and 27 more). The amounts stay in that currency; the VAT act (art. 106e ust. 11) requires the **VAT also in PLN**.
+
+- **Which rate:** art. 31a: the NBP average rate (table A) from the **last business day before** the day the tax is due. For an invoice issued on time that's the sale (delivery) date; when the invoice comes first, the issue date (art. 31a ust. 2). So the rate day is the earlier of the two, and the rate is fetched from NBP's public API when the invoice is **issued**, then stored with it (rate, table number, date). A draft shows "rate fixed when issuing". Special tax points (prepayments, continuous services) aren't supported.
+- **NBP API:** `GET exchangerates/rates/a/{code}/{from}/{to}/` for the two weeks before the rate day, take the last rate: weekends and holidays have no table, and a range answers with only the business days. A published rate never changes, so it's cached. If NBP can't be reached the invoice stays a draft (503, "try again"), so a number is never used without its rate.
+- **VAT in PLN per VAT rate**, rounded to grosze, then added up, as printed on the invoice. In FA(3): `KodWaluty`, `P_14_xW` after each `P_14_x`, and `KursWaluty` on each line. Checked against KSeF TEST: a EUR invoice with the real NBP rate (4.4802, table 230/A/NBP/2026) was accepted in 3.4 s.
+- **PLN equivalents are stored** (`NetTotalPln`, `VatTotalPln`, `GrossTotalPln`; the same as the totals for a PLN invoice), so the dashboard adds up all invoices in PLN in SQL. The migration fills them for existing invoices.
+- **Not done:** a bank account per currency (a EUR invoice shows the company's account), and NBP table B currencies.

@@ -13,12 +13,16 @@ public enum InvoiceStatus
 }
 
 /// <summary>Totals of all lines with one VAT rate, as printed in the invoice summary.</summary>
-public sealed record VatRateTotal(VatRate VatRate, decimal Net, decimal Vat, decimal Gross);
+/// <param name="VatPln">
+/// The VAT in PLN, which the law requires on a foreign-currency invoice (art. 106e ust. 11). Equal to
+/// <paramref name="Vat"/> for a PLN invoice; null on a foreign-currency draft, whose rate isn't known yet.
+/// </param>
+public sealed record VatRateTotal(VatRate VatRate, decimal Net, decimal Vat, decimal Gross, decimal? VatPln = null);
 
-/// <summary>A sales invoice. Amounts are in <see cref="Currency"/>; only PLN for now.</summary>
+/// <summary>A sales invoice. Amounts are in <see cref="Currency"/>; PLN equivalents are kept for reporting.</summary>
 public sealed class Invoice
 {
-    public const string DefaultCurrency = "PLN";
+    public const string DefaultCurrency = Currencies.Pln;
 
     private readonly List<InvoiceLine> _lines = [];
 
@@ -49,6 +53,22 @@ public sealed class Invoice
     public PaymentMethod PaymentMethod { get; private set; }
 
     public string Currency { get; private set; } = DefaultCurrency;
+
+    public bool IsInForeignCurrency => Currency != Currencies.Pln;
+
+    /// <summary>
+    /// The NBP rate the VAT was converted to PLN with, fixed when a foreign-currency invoice is issued.
+    /// Null for PLN invoices and drafts.
+    /// </summary>
+    public ExchangeRate? ExchangeRate { get; private set; }
+
+    // PLN equivalents of the totals, for the dashboard and reports. The same as the totals for a PLN invoice;
+    // null for a foreign-currency draft.
+    public decimal? NetTotalPln { get; private set; }
+
+    public decimal? VatTotalPln { get; private set; }
+
+    public decimal? GrossTotalPln { get; private set; }
 
     public InvoiceParty Seller { get; private set; } = null!;
 
@@ -152,7 +172,11 @@ public sealed class Invoice
     /// </summary>
     /// <param name="today">The issue date (Polish calendar day).</param>
     /// <param name="sequenceNumber">The next free number in <paramref name="today"/>'s month.</param>
-    public Result Issue(DateOnly today, int sequenceNumber)
+    /// <param name="exchangeRate">
+    /// Required for a foreign-currency invoice: the NBP rate from the last business day before
+    /// <see cref="ExchangeRateDay"/>. Must be null for a PLN invoice.
+    /// </param>
+    public Result Issue(DateOnly today, int sequenceNumber, ExchangeRate? exchangeRate = null)
     {
         if (Status != InvoiceStatus.Draft)
         {
@@ -164,12 +188,32 @@ public sealed class Invoice
             return InvoiceErrors.DueDateInPast;
         }
 
+        var rateFits = IsInForeignCurrency
+            ? exchangeRate is not null && exchangeRate.Currency == Currency && exchangeRate.EffectiveDate < ExchangeRateDay(today)
+            : exchangeRate is null;
+        if (!rateFits)
+        {
+            // A programming error, not the user's: the handler fetches the rate.
+            throw new ArgumentException(
+                $"A {Currency} invoice issued on {today} needs the NBP {Currency} rate from before {ExchangeRateDay(today)}.",
+                nameof(exchangeRate));
+        }
+
         Status = InvoiceStatus.Issued;
         IssueDate = today;
         SequenceNumber = sequenceNumber;
         Number = FormatNumber(today, sequenceNumber);
+        ExchangeRate = exchangeRate;
+        UpdatePlnTotals();
         return Result.Success();
     }
+
+    /// <summary>
+    /// The day whose preceding business day's NBP rate converts the VAT (art. 31a of the VAT act): the day the tax
+    /// is due, which for an invoice issued on time is the sale (delivery) date; or the issue date, when the invoice
+    /// is issued before the sale (art. 31a ust. 2). Special tax points (e.g. prepayments) aren't supported.
+    /// </summary>
+    public DateOnly ExchangeRateDay(DateOnly issueDate) => SaleDate < issueDate ? SaleDate : issueDate;
 
     /// <summary>
     /// Queues the invoice for KSeF. Allowed for an issued invoice that isn't in KSeF yet, or whose last
@@ -240,7 +284,27 @@ public sealed class Invoice
     /// VAT is calculated once per rate from the sum of net amounts, not per line and then added up.
     /// Rounding per line could make the total VAT differ by a few grosze from what the law expects.
     /// </summary>
-    public IReadOnlyList<VatRateTotal> VatSummary() => CalculateVatSummary(_lines);
+    public IReadOnlyList<VatRateTotal> VatSummary() => CalculateVatSummary(_lines)
+        .ConvertAll(total => total with { VatPln = ToPln(total.Vat) });
+
+    /// <summary>
+    /// An amount converted with the invoice's rate, rounded to grosze; the amount itself for a PLN invoice;
+    /// null for a foreign-currency draft.
+    /// </summary>
+    private decimal? ToPln(decimal amount) => IsInForeignCurrency
+        ? ExchangeRate is { } rate ? Grosz.Round(amount * rate.Rate) : null
+        : amount;
+
+    /// <remarks>
+    /// The VAT in PLN is converted per VAT rate and then added up, as on the invoice; the net is converted as a whole.
+    /// </remarks>
+    private void UpdatePlnTotals()
+    {
+        var vatPln = VatSummary().Select(t => t.VatPln).ToList();
+        NetTotalPln = ToPln(NetTotal);
+        VatTotalPln = vatPln.Contains(null) ? null : vatPln.Sum();
+        GrossTotalPln = NetTotalPln + VatTotalPln;
+    }
 
     private static List<VatRateTotal> CalculateVatSummary(IEnumerable<InvoiceLine> lines) => lines
         .GroupBy(l => l.VatRate)
@@ -262,6 +326,7 @@ public sealed class Invoice
         DueDate = content.DueDate;
         PaymentMethod = content.PaymentMethod;
         VatExemptionBasis = content.VatExemptionBasis;
+        Currency = content.Currency;
 
         _lines.Clear();
         _lines.AddRange(content.Lines);
@@ -270,6 +335,7 @@ public sealed class Invoice
         NetTotal = summary.Sum(s => s.Net);
         VatTotal = summary.Sum(s => s.Vat);
         GrossTotal = summary.Sum(s => s.Gross);
+        UpdatePlnTotals();
     }
 }
 

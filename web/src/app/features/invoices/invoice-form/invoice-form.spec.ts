@@ -92,6 +92,8 @@ const DRAFT: Invoice = {
     verificationUrl: null,
   },
   paidOn: null,
+  exchangeRate: null,
+  vatTotalPln: null,
 };
 
 const SUBMIT = 'button[type=submit]';
@@ -204,6 +206,34 @@ describe('InvoiceForm', () => {
       }),
     );
     expect(navigateByUrl).toHaveBeenCalledWith('/invoices/draft-id');
+  });
+
+  it('sends the chosen currency and explains how the VAT gets into PLN', async () => {
+    await render();
+    await select('.buyer-select', `${ORLEN.name} · NIP ${ORLEN.nip}`);
+    type(fixture, lineInput(0, 'name'), 'Development');
+    type(fixture, lineInput(0, 'unitNetPrice'), '100');
+    expect(fixture.nativeElement.querySelector('.currency mat-hint')).toBeNull(); // PLN needs no rate
+
+    await select('.currency mat-select', 'EUR');
+    await submit();
+
+    expect(textOf(fixture, '.currency mat-hint')).toContain('NBP rate');
+    expect(plain(textOf(fixture, '.to-pay strong'))).toBe('123,00 EUR');
+    expect(invoices.create).toHaveBeenCalledWith(expect.objectContaining({ currency: 'EUR' }));
+  });
+
+  it('keeps the currency of a saved draft', async () => {
+    invoices.get.mockResolvedValue({ ...DRAFT, currency: 'USD' });
+    invoices.update.mockResolvedValue(DRAFT);
+    await render(DRAFT.id);
+
+    await submit();
+
+    expect(invoices.update).toHaveBeenCalledWith(
+      DRAFT.id,
+      expect.objectContaining({ currency: 'USD' }),
+    );
   });
 
   it('does not send a form with invalid amounts', async () => {

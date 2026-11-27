@@ -317,6 +317,9 @@ namespace QuickKsef.Infrastructure.Persistence.Migrations
                     b.Property<decimal>("GrossTotal")
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<decimal?>("GrossTotalPln")
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<DateOnly?>("IssueDate")
                         .HasColumnType("date");
 
@@ -350,6 +353,9 @@ namespace QuickKsef.Infrastructure.Persistence.Migrations
                         .HasColumnType("varchar(20)");
 
                     b.Property<decimal>("NetTotal")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal?>("NetTotalPln")
                         .HasColumnType("decimal(18,2)");
 
                     b.Property<string>("Number")
@@ -397,6 +403,9 @@ namespace QuickKsef.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(256)");
 
                     b.Property<decimal>("VatTotal")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal?>("VatTotalPln")
                         .HasColumnType("decimal(18,2)");
 
                     b.ComplexProperty(typeof(Dictionary<string, object>), "Buyer", "QuickKsef.Domain.Invoices.Invoice.Buyer#InvoiceParty", b1 =>
@@ -722,6 +731,43 @@ namespace QuickKsef.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.OwnsOne("QuickKsef.Domain.Invoices.ExchangeRate", "ExchangeRate", b1 =>
+                        {
+                            b1.Property<Guid>("InvoiceId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<string>("Currency")
+                                .IsRequired()
+                                .HasMaxLength(3)
+                                .IsUnicode(false)
+                                .HasColumnType("char(3)")
+                                .HasColumnName("ExchangeRateCurrency")
+                                .IsFixedLength();
+
+                            b1.Property<DateOnly>("EffectiveDate")
+                                .HasColumnType("date")
+                                .HasColumnName("ExchangeRateDate");
+
+                            b1.Property<decimal>("Rate")
+                                .HasPrecision(18, 6)
+                                .HasColumnType("decimal(18,6)")
+                                .HasColumnName("ExchangeRate");
+
+                            b1.Property<string>("TableNumber")
+                                .IsRequired()
+                                .HasMaxLength(30)
+                                .IsUnicode(false)
+                                .HasColumnType("varchar(30)")
+                                .HasColumnName("ExchangeRateTable");
+
+                            b1.HasKey("InvoiceId");
+
+                            b1.ToTable("Invoices");
+
+                            b1.WithOwner()
+                                .HasForeignKey("InvoiceId");
+                        });
+
                     b.OwnsMany("QuickKsef.Domain.Invoices.InvoiceLine", "Lines", b1 =>
                         {
                             b1.Property<int>("Id")
@@ -770,6 +816,8 @@ namespace QuickKsef.Infrastructure.Persistence.Migrations
                             b1.WithOwner()
                                 .HasForeignKey("InvoiceId");
                         });
+
+                    b.Navigation("ExchangeRate");
 
                     b.Navigation("Lines");
                 });

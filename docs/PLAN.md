@@ -79,7 +79,7 @@ web/                         Angular app
 
 ### Week 5: finishing
 - [x] QR verification code (KOD I) on the PDF of invoices sent to KSeF, required when the invoice reaches the buyer outside KSeF (kody-qr.md)
-- [ ] Foreign-currency invoices (NBP rates)
+- [x] Foreign-currency invoices (NBP rates)
 - [x] Payments: mark issued invoices paid/unpaid, payment filter and badges (needed by the dashboard)
 - [x] Dashboard: revenue per month, unpaid and overdue invoices
 - [ ] Correction invoices (if time allows)

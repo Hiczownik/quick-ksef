@@ -4,6 +4,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { textOf } from '../../../../testing/form-helpers';
+import { formatAmount } from '../../../shared/money/decimal';
 import {
   DownloadedFile,
   Invoice,
@@ -46,7 +47,7 @@ const DRAFT: Invoice = {
   },
   vatExemptionBasis: null,
   lines: [],
-  vatSummary: [{ vatRate: '23', net: NET, vat: VAT, gross: GROSS }],
+  vatSummary: [{ vatRate: '23', net: NET, vat: VAT, gross: GROSS, vatPln: VAT }],
   netTotal: NET,
   vatTotal: VAT,
   grossTotal: GROSS,
@@ -59,6 +60,8 @@ const DRAFT: Invoice = {
     verificationUrl: null,
   },
   paidOn: null,
+  exchangeRate: null,
+  vatTotalPln: null,
 };
 
 const ISSUED: Invoice = {
@@ -356,6 +359,51 @@ describe('InvoiceDetail', () => {
         "The payment date can't be in the future.",
       );
       expect((fixture.nativeElement as HTMLElement).querySelector('[role=alert]')).toBeNull();
+    });
+  });
+
+  describe('foreign currency', () => {
+    const RATE = 4.4809;
+    const VAT_PLN = 1545.91;
+    const EUR_DRAFT: Invoice = {
+      ...DRAFT,
+      currency: 'EUR',
+      vatSummary: [{ vatRate: '23', net: NET, vat: VAT, gross: GROSS, vatPln: null }],
+    };
+    const EUR_ISSUED: Invoice = {
+      ...ISSUED,
+      currency: 'EUR',
+      vatSummary: [{ vatRate: '23', net: NET, vat: VAT, gross: GROSS, vatPln: VAT_PLN }],
+      exchangeRate: {
+        currency: 'EUR',
+        rate: RATE,
+        tableNumber: '229/A/NBP/2026',
+        effectiveDate: '2026-11-25',
+      },
+      vatTotalPln: VAT_PLN,
+    };
+
+    it('shows the VAT in PLN and the NBP rate it was converted with', async () => {
+      await render(EUR_ISSUED);
+
+      expect(textOf(fixture, '.totals thead')).toContain('VAT in PLN');
+      expect(textOf(fixture, '.totals tfoot')).toContain(formatAmount(VAT_PLN));
+      expect(textOf(fixture, '.exchange-rate')).toContain('1 EUR = 4,4809 PLN');
+      expect(textOf(fixture, '.exchange-rate')).toContain('table 229/A/NBP/2026 of 2026-11-25');
+    });
+
+    it('says on a draft that the rate is fixed when issuing', async () => {
+      await render(EUR_DRAFT);
+
+      expect(textOf(fixture, '.exchange-rate')).toContain('fixed when the invoice is issued');
+      expect(textOf(fixture, '.totals tbody')).toContain('—');
+    });
+
+    it('shows nothing about rates on a PLN invoice', async () => {
+      await render(ISSUED);
+
+      expect((fixture.nativeElement as HTMLElement).querySelector('.exchange-rate')).toBeNull();
+      expect(textOf(fixture, '.totals thead')).not.toContain('VAT in PLN');
     });
   });
 });

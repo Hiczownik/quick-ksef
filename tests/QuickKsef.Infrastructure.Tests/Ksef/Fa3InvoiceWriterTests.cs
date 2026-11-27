@@ -72,6 +72,38 @@ public class Fa3InvoiceWriterTests
     }
 
     [Fact]
+    public void Foreign_currency_invoice_has_the_vat_in_pln_and_the_rate_on_each_line()
+    {
+        var content = InvoiceContent.Create(
+            Seller, BankAccountNumber.Create("61109010140000071219812874").Value, Buyer, IssueDate, IssueDate.AddDays(14),
+            PaymentMethod.Transfer, null, [Line("Development", 10m, 100m, "23"), Line("Book", 1m, 100m, "8")],
+            new ValidationErrors(), currency: "EUR").Value;
+        var invoice = Invoice.CreateDraft(Guid.NewGuid(), content, GeneratedAt);
+        invoice.Issue(IssueDate, 1, new ExchangeRate("EUR", 4.4809m, "229/A/NBP/2026", new DateOnly(2026, 11, 25)));
+
+        // Valid against the official schema: the writer checks every XML it writes.
+        var fa = Write(invoice).Element(Ns + "Fa")!;
+
+        Assert.Equal("EUR", fa.Element(Ns + "KodWaluty")!.Value);
+        Assert.Equal("230.00", fa.Element(Ns + "P_14_1")!.Value);   // in EUR
+        Assert.Equal("1030.61", fa.Element(Ns + "P_14_1W")!.Value); // 230 × 4.4809 = 1030.607
+        Assert.Equal("8.00", fa.Element(Ns + "P_14_2")!.Value);
+        Assert.Equal("35.85", fa.Element(Ns + "P_14_2W")!.Value);   // 8 × 4.4809 = 35.8472
+        Assert.Equal("1338.00", fa.Element(Ns + "P_15")!.Value);    // the total stays in EUR
+        Assert.All(fa.Elements(Ns + "FaWiersz"), line => Assert.Equal("4.4809", line.Element(Ns + "KursWaluty")!.Value));
+    }
+
+    [Fact]
+    public void Pln_invoice_has_no_pln_copies_of_the_vat_and_no_rate()
+    {
+        var fa = Write(Issued([Line("Programowanie", 10m, 150m, "23")])).Element(Ns + "Fa")!;
+
+        Assert.Equal("PLN", fa.Element(Ns + "KodWaluty")!.Value);
+        Assert.Null(fa.Element(Ns + "P_14_1W"));
+        Assert.Empty(fa.Descendants(Ns + "KursWaluty"));
+    }
+
+    [Fact]
     public void Every_vat_rate_goes_to_its_own_fields()
     {
         var xml = Write(Issued(
