@@ -88,12 +88,14 @@ export interface Invoice {
   readonly vatTotal: number;
   readonly grossTotal: number;
   readonly ksef: KsefInfo;
+  /** The day the buyer paid; null while unpaid (and always for a draft). */
+  readonly paidOn: string | null;
 }
 
 /** One row of GET /api/invoices. */
 export type InvoiceSummary = Pick<
   Invoice,
-  'id' | 'number' | 'status' | 'issueDate' | 'saleDate' | 'dueDate' | 'currency'
+  'id' | 'number' | 'status' | 'issueDate' | 'saleDate' | 'dueDate' | 'currency' | 'paidOn'
 > & {
   readonly buyerName: string;
   readonly buyerNip: string;
@@ -119,8 +121,13 @@ export interface SaveInvoiceRequest {
   readonly lines: readonly SaveInvoiceLine[];
 }
 
+/** The list's payment filter (the API's PaymentFilter). Any of them shows issued invoices only. */
+export const PaymentFilter = { Paid: 'Paid', Unpaid: 'Unpaid', Overdue: 'Overdue' } as const;
+export type PaymentFilter = (typeof PaymentFilter)[keyof typeof PaymentFilter];
+
 export interface InvoiceQuery {
   readonly status?: InvoiceStatus;
+  readonly payment?: PaymentFilter;
   readonly search?: string;
   /** 1-based, like the API. */
   readonly page: number;
@@ -166,6 +173,7 @@ export class InvoicesService {
         pageSize: query.pageSize,
         ...(query.status ? { status: query.status } : {}),
         ...(query.search ? { search: query.search } : {}),
+        ...(query.payment ? { payment: query.payment } : {}),
       },
     });
     return firstValueFrom(this.http.get<Page<InvoiceSummary>>(INVOICES_API, { params }));
@@ -204,6 +212,16 @@ export class InvoicesService {
   /** KSeF's official confirmation of receipt (UPO), an XML signed by the Ministry of Finance. */
   downloadUpo(id: string): Promise<DownloadedFile> {
     return this.download(id, DownloadFormat.Upo);
+  }
+
+  /** Records that the buyer paid the issued invoice on the given day (not in the future). */
+  markPaid(id: string, paidOn: string): Promise<Invoice> {
+    return firstValueFrom(this.http.put<Invoice>(`${INVOICES_API}/${id}/payment`, { paidOn }));
+  }
+
+  /** Takes a recorded payment back, e.g. after marking the wrong invoice. */
+  markUnpaid(id: string): Promise<Invoice> {
+    return firstValueFrom(this.http.delete<Invoice>(`${INVOICES_API}/${id}/payment`));
   }
 
   /** Queues an issued invoice for KSeF; a background job sends it and checks its status. */

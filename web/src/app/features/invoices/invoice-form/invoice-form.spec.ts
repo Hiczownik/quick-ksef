@@ -91,6 +91,7 @@ const DRAFT: Invoice = {
     hasUpo: false,
     verificationUrl: null,
   },
+  paidOn: null,
 };
 
 const SUBMIT = 'button[type=submit]';

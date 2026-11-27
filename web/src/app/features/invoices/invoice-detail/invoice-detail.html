@@ -11,6 +11,7 @@
     <div class="title">
       <h1>{{ title() }}</h1>
       <app-invoice-status [status]="inv.status" />
+      <app-payment-status [invoice]="inv" />
     </div>
 
     <div class="actions">
@@ -104,6 +105,36 @@
           </a>
         }
       </div>
+    </section>
+
+    <section
+      class="payment"
+      [class.overdue]="paymentState() === 'Overdue'"
+      [class.paid]="paymentState() === 'Paid'"
+      aria-label="Payment"
+    >
+      <div>
+        <h2>Payment</h2>
+        <p class="payment-message">{{ paymentMessage() }}</p>
+      </div>
+      @if (inv.paidOn) {
+        <button mat-stroked-button type="button" (click)="markUnpaid()" [disabled]="busy()">
+          <mat-icon>undo</mat-icon>
+          Mark as unpaid
+        </button>
+      } @else {
+        <form class="mark-paid" [formGroup]="paymentForm" (ngSubmit)="markPaid()">
+          <mat-form-field subscriptSizing="dynamic">
+            <mat-label>Paid on</mat-label>
+            <input matInput type="date" formControlName="paidOn" [max]="today" />
+            <mat-error>{{ errorMessage(paymentForm.controls.paidOn) }}</mat-error>
+          </mat-form-field>
+          <button mat-flat-button type="submit" [disabled]="busy()">
+            <mat-icon>paid</mat-icon>
+            Mark as paid
+          </button>
+        </form>
+      }
     </section>
   }
 

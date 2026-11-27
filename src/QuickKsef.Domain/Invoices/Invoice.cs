@@ -83,6 +83,13 @@ public sealed class Invoice
     /// <summary>Why the last attempt failed or KSeF rejected the invoice, for the user to read.</summary>
     public string? KsefError { get; private set; }
 
+    /// <summary>
+    /// The day the buyer paid, or null while the invoice is unpaid. Not part of what the invoice says, so unlike
+    /// everything else it can change after issuing. "Overdue" isn't stored: it depends on today
+    /// (<see cref="IsOverdue"/>).
+    /// </summary>
+    public DateOnly? PaidOn { get; private set; }
+
     public static Invoice CreateDraft(Guid ownerId, InvoiceContent content, DateTimeOffset createdAt)
     {
         var invoice = new Invoice
@@ -94,6 +101,39 @@ public sealed class Invoice
         };
         invoice.Apply(content);
         return invoice;
+    }
+
+    /// <summary>Issued, unpaid, and past its due date.</summary>
+    public bool IsOverdue(DateOnly today) => Status == InvoiceStatus.Issued && PaidOn is null && DueDate < today;
+
+    /// <param name="paidOn">When the money arrived. May be before the issue date (paid in advance or in cash).</param>
+    /// <param name="today">The Polish calendar day: a payment can't be in the future.</param>
+    public Result MarkAsPaid(DateOnly paidOn, DateOnly today)
+    {
+        if (Status != InvoiceStatus.Issued)
+        {
+            return InvoiceErrors.DraftCannotBePaid;
+        }
+
+        if (paidOn > today)
+        {
+            return InvoiceErrors.PaidInFuture;
+        }
+
+        PaidOn = paidOn;
+        return Result.Success();
+    }
+
+    /// <summary>Undoes <see cref="MarkAsPaid"/>, e.g. after marking the wrong invoice.</summary>
+    public Result MarkAsUnpaid()
+    {
+        if (Status != InvoiceStatus.Issued)
+        {
+            return InvoiceErrors.DraftCannotBePaid;
+        }
+
+        PaidOn = null;
+        return Result.Success();
     }
 
     public Result UpdateDraft(InvoiceContent content)
@@ -251,6 +291,23 @@ public static class InvoiceErrors
         "Invoice.Changed",
         "The invoice was changed in the meantime, e.g. in another tab. Reload it and try again.",
         ErrorType.Conflict);
+
+    public static readonly Error DraftCannotBePaid = new(
+        "Invoice.DraftCannotBePaid",
+        "A draft isn't an invoice yet, so it can't be paid. Issue it first.",
+        ErrorType.Conflict);
+
+    public static readonly Error PaidInFuture = new(
+        "Invoice.PaidInFuture",
+        "The payment date is in the future.",
+        ErrorType.Validation,
+        new Dictionary<string, string[]> { ["paidOn"] = ["The payment date can't be in the future."] });
+
+    public static readonly Error PaymentDateMissing = new(
+        "Invoice.PaymentDateMissing",
+        "Enter the payment date.",
+        ErrorType.Validation,
+        new Dictionary<string, string[]> { ["paidOn"] = ["Enter the payment date."] });
 
     public static readonly Error DueDateInPast = new(
         "Invoice.DueDateInPast",

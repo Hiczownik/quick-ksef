@@ -15,17 +15,19 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatSelectModule } from '@angular/material/select';
 import { MatTableModule } from '@angular/material/table';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { debounceTime, distinctUntilChanged } from 'rxjs';
 import { toProblemDetails } from '../../../core/api/problem-details';
 import { saveFile } from '../../../shared/download';
 import { formatAmount } from '../../../shared/money/decimal';
 import { Page } from '../../contractors/contractors.service';
 import { InvoiceStatusBadge } from '../invoice-status';
-import { InvoicesService, InvoiceStatus, InvoiceSummary } from '../invoices.service';
+import { InvoicesService, InvoiceStatus, InvoiceSummary, PaymentFilter } from '../invoices.service';
 import { KSEF_LABELS, KSEF_TONES, KsefTone } from '../ksef-status';
+import { PaymentStatusBadge } from '../payment-status';
 
 const SEARCH_DEBOUNCE_MS = 300;
 export const PAGE_SIZE = 20;
@@ -33,6 +35,15 @@ export const PAGE_SIZE = 20;
 /** The status filter; "all" sends no status to the API. */
 export const ALL_STATUSES = 'all';
 type StatusFilter = InvoiceStatus | typeof ALL_STATUSES;
+
+/** The payment filter; "any" sends none. Links (e.g. from the dashboard) set it with ?payment=Overdue. */
+export const ANY_PAYMENT = 'any';
+type PaymentChoice = PaymentFilter | typeof ANY_PAYMENT;
+const PAYMENT_QUERY_PARAM = 'payment';
+
+function isPaymentFilter(value: string | null): value is PaymentFilter {
+  return Object.values<string | null>(PaymentFilter).includes(value);
+}
 
 /** Drafts first, then issued invoices from the newest number (the API's order). */
 @Component({
@@ -47,9 +58,11 @@ type StatusFilter = InvoiceStatus | typeof ALL_STATUSES;
     MatInputModule,
     MatPaginatorModule,
     MatProgressBarModule,
+    MatSelectModule,
     MatTableModule,
     MatTooltipModule,
     InvoiceStatusBadge,
+    PaymentStatusBadge,
   ],
   templateUrl: './invoice-list.html',
   styleUrl: './invoice-list.scss',
@@ -58,6 +71,7 @@ type StatusFilter = InvoiceStatus | typeof ALL_STATUSES;
 export class InvoiceList implements OnInit {
   private readonly invoices = inject(InvoicesService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly route = inject(ActivatedRoute);
 
   protected readonly columns = [
     'number',
@@ -65,6 +79,7 @@ export class InvoiceList implements OnInit {
     'issueDate',
     'dueDate',
     'gross',
+    'payment',
     'ksef',
     'actions',
   ] as const;
@@ -81,9 +96,12 @@ export class InvoiceList implements OnInit {
     return KSEF_TONES[invoice.ksefStatus];
   }
   protected readonly ALL_STATUSES = ALL_STATUSES;
+  protected readonly ANY_PAYMENT = ANY_PAYMENT;
+  protected readonly PaymentFilter = PaymentFilter;
 
   protected readonly search = new FormControl('', { nonNullable: true });
   protected readonly status = new FormControl<StatusFilter>(ALL_STATUSES, { nonNullable: true });
+  protected readonly payment = new FormControl<PaymentChoice>(ANY_PAYMENT, { nonNullable: true });
   protected readonly page = signal<Page<InvoiceSummary> | null>(null);
   protected readonly loading = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -94,6 +112,11 @@ export class InvoiceList implements OnInit {
   private latestRequest = 0;
 
   ngOnInit(): void {
+    const linked = this.route.snapshot.queryParamMap.get(PAYMENT_QUERY_PARAM);
+    if (isPaymentFilter(linked)) {
+      this.payment.setValue(linked, { emitEvent: false });
+    }
+
     this.search.valueChanges
       .pipe(
         debounceTime(SEARCH_DEBOUNCE_MS),
@@ -102,6 +125,9 @@ export class InvoiceList implements OnInit {
       )
       .subscribe(() => this.reload());
     this.status.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.reload());
+    this.payment.valueChanges
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => this.reload());
 
@@ -134,11 +160,13 @@ export class InvoiceList implements OnInit {
   private async load(): Promise<void> {
     const request = ++this.latestRequest;
     const status = this.status.value;
+    const payment = this.payment.value;
     this.loading.set(true);
     this.error.set(null);
     try {
       const page = await this.invoices.list({
         status: status === ALL_STATUSES ? undefined : status,
+        payment: payment === ANY_PAYMENT ? undefined : payment,
         search: this.search.value.trim(),
         page: this.pageIndex + 1,
         pageSize: PAGE_SIZE,
