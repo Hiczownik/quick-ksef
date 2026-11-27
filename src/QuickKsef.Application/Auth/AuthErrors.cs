@@ -20,4 +20,9 @@ public static class AuthErrors
 
     public static Error RegistrationFailed(IReadOnlyDictionary<string, string[]> details) => new(
         "Auth.RegistrationFailed", "The registration data is invalid.", ErrorType.Validation, details);
+
+    public static readonly Error DemoUnavailable = new(
+        "Auth.DemoUnavailable",
+        "The demo isn't available right now. Try again later, or create your own account.",
+        ErrorType.Unavailable);
 }

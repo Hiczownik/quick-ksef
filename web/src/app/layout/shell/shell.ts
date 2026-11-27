@@ -1,3 +1,4 @@
+import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -23,6 +24,7 @@ const NAV_LINKS: readonly NavLink[] = [
 @Component({
   selector: 'app-shell',
   imports: [
+    DatePipe,
     RouterOutlet,
     RouterLink,
     RouterLinkActive,
@@ -40,6 +42,15 @@ export class Shell {
 
   protected readonly user = this.auth.currentUser;
   protected readonly links = NAV_LINKS;
+
+  /** From a demo account: leave it (it's deleted later anyway) and sign up for real. */
+  protected async createOwnAccount(): Promise<void> {
+    try {
+      await this.auth.logout();
+    } finally {
+      await this.router.navigateByUrl('/register');
+    }
+  }
 
   protected async logout(): Promise<void> {
     try {

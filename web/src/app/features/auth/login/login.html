@@ -1,6 +1,6 @@
 <main class="auth-page">
   <mat-card class="auth-card" appearance="outlined">
-    @if (submitting()) {
+    @if (submitting() || startingDemo()) {
       <mat-progress-bar mode="indeterminate" />
     }
     <mat-card-header>
@@ -42,6 +42,23 @@
 
         <button mat-flat-button type="submit" [disabled]="submitting()">Log in</button>
       </form>
+
+      <section class="demo" aria-labelledby="demo-title">
+        <h2 id="demo-title">Just looking around?</h2>
+        <p>
+          Try a private demo account with a year of sample invoices. You can send an invoice to the
+          KSeF test environment. It's deleted after 24 hours.
+        </p>
+        <button
+          mat-stroked-button
+          type="button"
+          class="try-demo"
+          (click)="startDemo()"
+          [disabled]="startingDemo()"
+        >
+          Try the demo
+        </button>
+      </section>
     </mat-card-content>
 
     <mat-card-actions>

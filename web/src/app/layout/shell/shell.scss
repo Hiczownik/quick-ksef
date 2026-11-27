@@ -38,6 +38,19 @@
   padding: 24px 16px;
 }
 
+.demo-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 12px;
+  padding: 6px 16px;
+  background: var(--mat-sys-tertiary-container);
+  color: var(--mat-sys-on-tertiary-container);
+  font: var(--mat-sys-body-medium);
+  text-align: center;
+}
+
 // On a phone the nav shows icons only (with aria-labels), and the email is hidden, so the bar fits.
 @media (max-width: 600px) {
   .user,

@@ -8,8 +8,14 @@ const LOGIN = '/api/auth/login';
 const REFRESH = '/api/auth/refresh';
 const LOGOUT = '/api/auth/logout';
 const ME = '/api/auth/me';
+const DEMO = '/api/auth/demo';
 
-const USER: CurrentUser = { id: '0195f3a2-0000-7000-8000-000000000001', email: 'jan@example.com' };
+const USER: CurrentUser = {
+  id: '0195f3a2-0000-7000-8000-000000000001',
+  email: 'jan@example.com',
+  isDemo: false,
+  demoExpiresAt: null,
+};
 const tokenResponse = (accessToken: string): object => ({
   accessToken,
   expiresAt: '2026-11-25T12:15:00Z',
@@ -43,6 +49,26 @@ describe('AuthService', () => {
     expect(auth.accessToken()).toBe('token-1');
     expect(auth.currentUser()).toEqual(USER);
     expect(auth.isLoggedIn()).toBe(true);
+  });
+
+  it('starts a demo account and loads it as the current user', async () => {
+    const demoUser: CurrentUser = {
+      ...USER,
+      email: 'demo-1@demo.quickksef.invalid',
+      isDemo: true,
+      demoExpiresAt: '2026-11-28T12:00:00Z',
+    };
+
+    const demo = auth.startDemo();
+    const request = http.expectOne(DEMO);
+    expect(request.request.method).toBe('POST');
+    request.flush(tokenResponse('demo-token'));
+    await settle();
+    http.expectOne(ME).flush(demoUser);
+    await demo;
+
+    expect(auth.accessToken()).toBe('demo-token');
+    expect(auth.currentUser()?.isDemo).toBe(true);
   });
 
   it('sends one refresh request for callers at the same moment', async () => {

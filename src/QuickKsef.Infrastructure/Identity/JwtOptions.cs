@@ -27,3 +27,17 @@ public sealed class JwtOptions
 
     public SymmetricSecurityKey CreateSigningKey() => new(Encoding.UTF8.GetBytes(SigningKey));
 }
+
+/// <summary>"Try the demo": fresh sample accounts for visitors.</summary>
+public sealed class DemoOptions
+{
+    public const string SectionName = "Demo";
+
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>How long a demo account lives before it's deleted, with its data.</summary>
+    public TimeSpan Lifetime { get; set; } = TimeSpan.FromHours(24);
+
+    /// <summary>At most this many demo accounts at once.</summary>
+    public int MaxActiveAccounts { get; set; } = 200;
+}

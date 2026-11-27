@@ -34,6 +34,7 @@ export class Login {
   readonly returnUrl = input<string>();
 
   protected readonly submitting = signal(false);
+  protected readonly startingDemo = signal(false);
   protected readonly errors = signal<readonly string[]>([]);
 
   protected readonly form = inject(NonNullableFormBuilder).group({
@@ -56,6 +57,23 @@ export class Login {
       this.errors.set(applyServerErrors(this.form, toProblemDetails(error)));
     } finally {
       this.submitting.set(false);
+    }
+  }
+
+  /** For visitors who just want to look around: no sign-up, a private account with sample data. */
+  protected async startDemo(): Promise<void> {
+    if (this.startingDemo()) {
+      return;
+    }
+    this.startingDemo.set(true);
+    this.errors.set([]);
+    try {
+      await this.auth.startDemo();
+      await this.router.navigateByUrl(HOME);
+    } catch (error) {
+      this.errors.set([toProblemDetails(error).title]);
+    } finally {
+      this.startingDemo.set(false);
     }
   }
 

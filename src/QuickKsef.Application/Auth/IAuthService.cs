@@ -18,6 +18,12 @@ public interface IAuthService
     /// </summary>
     Task<Result<AuthTokens>> RefreshAsync(string refreshToken, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Creates a fresh demo account with a year of sample data and logs into it. Expired demo accounts are deleted
+    /// first. Fails when demos are switched off or too many are active.
+    /// </summary>
+    Task<Result<AuthTokens>> StartDemoAsync(CancellationToken cancellationToken);
+
     /// <summary>Revokes the refresh token. Unknown or already revoked tokens are ignored.</summary>
     Task LogoutAsync(string refreshToken, CancellationToken cancellationToken);
 }

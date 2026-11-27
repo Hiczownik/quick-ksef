@@ -228,6 +228,7 @@ public static class DependencyInjection
             })
             .AddEntityFrameworkStores<QuickKsefDbContext>();
 
+        services.AddOptions<DemoOptions>().BindConfiguration(DemoOptions.SectionName);
         services.AddScoped<TokenService>();
         services.AddScoped<IAuthService, AuthService>();
     }

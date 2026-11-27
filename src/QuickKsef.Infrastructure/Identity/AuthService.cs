@@ -12,8 +12,70 @@ internal sealed class AuthService(
     QuickKsefDbContext db,
     TokenService tokenService,
     IOptions<JwtOptions> jwtOptions,
+    IOptions<DemoOptions> demoOptions,
     TimeProvider timeProvider) : IAuthService
 {
+    /// <summary>Demo accounts get addresses in a reserved domain (RFC 2606), which can never receive mail.</summary>
+    private const string DemoEmailDomain = "demo.quickksef.invalid";
+
+    public async Task<Result<AuthTokens>> StartDemoAsync(CancellationToken cancellationToken)
+    {
+        var options = demoOptions.Value;
+        if (!options.Enabled)
+        {
+            return AuthErrors.DemoUnavailable;
+        }
+
+        var now = timeProvider.GetUtcNow();
+        await DeleteExpiredDemosAsync(now, cancellationToken);
+
+        // A ceiling, so a flood of clicks can't fill the database (the rate limit is per IP only).
+        var active = await db.Users.CountAsync(u => u.DemoExpiresAt != null, cancellationToken);
+        if (active >= options.MaxActiveAccounts)
+        {
+            return AuthErrors.DemoUnavailable;
+        }
+
+        // No password: a demo account is reachable only through the tokens issued here.
+        var email = $"demo-{Guid.NewGuid():N}@{DemoEmailDomain}";
+        var user = new ApplicationUser
+        {
+            Id = Guid.CreateVersion7(),
+            UserName = email,
+            Email = email,
+            DemoExpiresAt = now.Add(options.Lifetime),
+        };
+        var created = await userManager.CreateAsync(user);
+        if (!created.Succeeded)
+        {
+            return AuthErrors.DemoUnavailable;
+        }
+
+        var data = Application.Demo.DemoData.Create(user.Id, PolishCalendar.Today(timeProvider), now, Random.Shared);
+        db.Companies.Add(data.Company);
+        db.Contractors.AddRange(data.Contractors);
+        db.Invoices.AddRange(data.Invoices);
+
+        var tokens = IssueTokens(user);
+        await db.SaveChangesAsync(cancellationToken);
+        return tokens;
+    }
+
+    /// <summary>
+    /// Deletes demo accounts past their time, with everything they own (the database cascades from the user).
+    /// Done here, when the next demo starts, rather than by a timer: a timer would wake the serverless database
+    /// every hour just to find nothing to do.
+    /// </summary>
+    private async Task DeleteExpiredDemosAsync(DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var expired = db.Users.Where(u => u.DemoExpiresAt != null && u.DemoExpiresAt < now).Select(u => u.Id);
+
+        // Corrections point at their invoice with a restricting key, so they go first.
+        await db.Invoices.Where(i => expired.Contains(i.OwnerId) && i.CorrectedInvoiceId != null)
+            .ExecuteDeleteAsync(cancellationToken);
+        await db.Users.Where(u => u.DemoExpiresAt != null && u.DemoExpiresAt < now).ExecuteDeleteAsync(cancellationToken);
+    }
+
     public async Task<Result<RegisteredUser>> RegisterAsync(RegisterRequest request, CancellationToken cancellationToken)
     {
         var user = new ApplicationUser

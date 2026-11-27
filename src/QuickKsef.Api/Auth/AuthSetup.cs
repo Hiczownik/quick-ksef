@@ -13,6 +13,8 @@ public static class RateLimitPolicies
     public const string Auth = "auth";
 
     public const string VatLookup = "vat-lookup";
+
+    public const string Demo = "demo";
 }
 
 public static class AuthSetup
@@ -44,6 +46,7 @@ public static class AuthSetup
 
         var authRequestsPerMinute = configuration.GetValue("RateLimiting:AuthRequestsPerMinute", 10);
         var vatLookupsPerMinute = configuration.GetValue("RateLimiting:VatLookupsPerMinute", 10);
+        var demoAccountsPerHour = configuration.GetValue("RateLimiting:DemoAccountsPerHour", 5);
 
         services.AddRateLimiter(options =>
         {
@@ -69,6 +72,17 @@ public static class AuthSetup
                     {
                         PermitLimit = vatLookupsPerMinute,
                         Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0,
+                    }));
+
+            // Each demo writes a year of sample data: a few per hour per IP is plenty for a visitor.
+            options.AddPolicy(RateLimitPolicies.Demo, context =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = demoAccountsPerHour,
+                        Window = TimeSpan.FromHours(1),
                         QueueLimit = 0,
                     }));
         });
