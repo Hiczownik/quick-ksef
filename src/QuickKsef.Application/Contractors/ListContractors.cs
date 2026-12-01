@@ -21,9 +21,14 @@ public sealed class ListContractorsHandler(IApplicationDbContext db, ICurrentUse
         {
             // The NIP column goes through a value converter, so it's matched exactly instead of with LIKE.
             var nip = Nip.Create(search);
+            var lowered = search.ToLowerInvariant();
+            // Inside the query this is SQL lower(), not .NET's culture rules: PostgreSQL compares text
+            // case-sensitively, and people type names in any case.
+#pragma warning disable CA1304, CA1311, CA1862
             contractors = nip.IsSuccess
-                ? contractors.Where(c => c.Nip == nip.Value || c.Name.Contains(search))
-                : contractors.Where(c => c.Name.Contains(search));
+                ? contractors.Where(c => c.Nip == nip.Value || c.Name.ToLower().Contains(lowered))
+                : contractors.Where(c => c.Name.ToLower().Contains(lowered));
+#pragma warning restore CA1304, CA1311, CA1862
         }
 
         var totalCount = await contractors.CountAsync(cancellationToken);

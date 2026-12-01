@@ -1,5 +1,4 @@
 using Hangfire;
-using Hangfire.SqlServer;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -35,9 +34,9 @@ public static class DependencyInjection
                 "Connection string 'Database' is missing. For local development, set it with dotnet user-secrets (see README).");
 
         services.AddDbContext<QuickKsefDbContext>(options =>
-            options.UseSqlServer(connectionString, sql =>
-                // Retries transient errors, e.g. while a serverless Azure SQL database wakes up.
-                sql.EnableRetryOnFailure()));
+            options.UseNpgsql(connectionString, npgsql =>
+                // Retries transient errors, e.g. the database restarting during a deployment.
+                npgsql.EnableRetryOnFailure()));
         services.AddScoped<IApplicationDbContext>(sp => sp.GetRequiredService<QuickKsefDbContext>());
 
         // Tagged "ready": only /health/ready asks the database, so a plain liveness check (/health)
@@ -52,7 +51,7 @@ public static class DependencyInjection
         AddExchangeRates(services);
         AddKsef(services, configuration);
         AddSecrets(services);
-        AddBackgroundJobs(services, configuration, connectionString);
+        AddBackgroundJobs(services, configuration);
 
         // Free Community license: for individuals, open source and companies under $1M annual revenue.
         QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
@@ -91,7 +90,7 @@ public static class DependencyInjection
         return services;
     }
 
-    private static void AddBackgroundJobs(IServiceCollection services, IConfiguration configuration, string connectionString)
+    private static void AddBackgroundJobs(IServiceCollection services, IConfiguration configuration)
     {
         if (!configuration.GetValue("BackgroundJobs:Enabled", true))
         {
@@ -99,37 +98,15 @@ public static class DependencyInjection
             return;
         }
 
-        var storage = configuration.GetValue("BackgroundJobs:Storage", JobStorageKind.SqlServer);
-        services.AddHangfire(hangfire =>
-        {
-            hangfire
-                .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
-                .UseSimpleAssemblyNameTypeSerializer()
-                .UseRecommendedSerializerSettings();
-
-            if (storage == JobStorageKind.InMemory)
-            {
-                // Production on a serverless database (docs/deployment.md): Hangfire's SQL storage polls every
-                // second and would keep the database awake, using up its free monthly compute in days. The queue
-                // lives in memory instead; what must survive a restart is the invoice's KSeF state in the database,
-                // and ResumeKsefWorkHandler re-queues the work from it at startup.
-                hangfire.UseInMemoryStorage();
-                return;
-            }
-
-            hangfire.UseSqlServerStorage(connectionString, new SqlServerStorageOptions
-            {
-                SqlClientFactory = Microsoft.Data.SqlClient.SqlClientFactory.Instance,
-                // Hangfire creates and upgrades its own tables (schema "HangFire"), separate from EF migrations.
-                PrepareSchemaIfNecessary = true,
-                QueuePollInterval = TimeSpan.Zero,
-            });
-        });
-
-        if (storage == JobStorageKind.InMemory)
-        {
-            services.AddHostedService<ResumeKsefWorkOnStartup>();
-        }
+        services.AddHangfire(hangfire => hangfire
+            .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
+            .UseSimpleAssemblyNameTypeSerializer()
+            .UseRecommendedSerializerSettings()
+            // The queue lives in memory: the jobs are short, and what must survive a restart is the invoice's KSeF
+            // state in the database, from which ResumeKsefWorkHandler re-queues the work at startup
+            // (docs/decisions.md). No job tables to migrate, no polling of the database.
+            .UseInMemoryStorage());
+        services.AddHostedService<ResumeKsefWorkOnStartup>();
 
         services.AddHangfireServer(server =>
         {

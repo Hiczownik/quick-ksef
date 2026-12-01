@@ -68,7 +68,12 @@ public sealed class ListInvoicesHandler(IApplicationDbContext db, ICurrentUser c
         var search = query.Search?.Trim();
         if (!string.IsNullOrEmpty(search))
         {
-            invoices = invoices.Where(i => i.Number!.Contains(search) || i.Buyer.Name.Contains(search));
+            var lowered = search.ToLowerInvariant();
+            // Inside the query this is SQL lower(), not .NET's culture rules: PostgreSQL compares text
+            // case-sensitively, and people type names in any case.
+#pragma warning disable CA1304, CA1311, CA1862
+            invoices = invoices.Where(i => i.Number!.ToLower().Contains(lowered) || i.Buyer.Name.ToLower().Contains(lowered));
+#pragma warning restore CA1304, CA1311, CA1862
         }
 
         var totalCount = await invoices.CountAsync(cancellationToken);

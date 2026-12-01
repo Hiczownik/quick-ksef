@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
-using Microsoft.Data.SqlClient;
+using Npgsql;
 using Microsoft.EntityFrameworkCore;
 using QuickKsef.Application.Common;
 using QuickKsef.Domain.Companies;
@@ -13,9 +13,6 @@ namespace QuickKsef.Infrastructure.Persistence;
 public class QuickKsefDbContext(DbContextOptions<QuickKsefDbContext> options)
     : IdentityDbContext<ApplicationUser, IdentityRole<Guid>, Guid>(options), IApplicationDbContext, IDataProtectionKeyContext
 {
-    // SQL Server error numbers for "duplicate key in a unique index / unique constraint".
-    private const int UniqueIndexViolation = 2601;
-    private const int UniqueConstraintViolation = 2627;
 
     public DbSet<Company> Companies => Set<Company>();
 
@@ -37,11 +34,24 @@ public class QuickKsefDbContext(DbContextOptions<QuickKsefDbContext> options)
             return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
         }
         catch (DbUpdateException exception) when (
-            exception.InnerException is SqlException { Number: UniqueIndexViolation or UniqueConstraintViolation })
+            exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
             throw new UniqueConstraintViolationException("A unique index was violated.", exception);
         }
     }
+
+    /// <summary>
+    /// PostgreSQL keeps instants in UTC (timestamptz), and Npgsql refuses a DateTimeOffset with any other offset.
+    /// Times from outside (e.g. KSeF answers with +01:00) are converted to UTC on the way in; the instant is the same.
+    /// </summary>
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        configurationBuilder.Properties<DateTimeOffset>().HaveConversion<UtcDateTimeOffsetConverter>();
+        configurationBuilder.Properties<DateTimeOffset?>().HaveConversion<UtcDateTimeOffsetConverter>();
+    }
+
+    private sealed class UtcDateTimeOffsetConverter() : Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<DateTimeOffset, DateTimeOffset>(
+        value => value.ToUniversalTime(), value => value);
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

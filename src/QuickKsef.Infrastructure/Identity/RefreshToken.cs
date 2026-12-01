@@ -23,7 +23,8 @@ public sealed class RefreshToken
     public DateTimeOffset? RevokedAt { get; private set; }
 
     /// <summary>Optimistic concurrency: two parallel refreshes with the same token can't both succeed.</summary>
-    public byte[] RowVersion { get; private set; } = [];
+    /// <summary>PostgreSQL's xmin: changes on every update, for optimistic concurrency.</summary>
+    public uint RowVersion { get; private set; }
 
     public bool IsActive(DateTimeOffset now) => RevokedAt is null && ExpiresAt > now;
 

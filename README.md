@@ -4,7 +4,7 @@
 
 **Invoicing for Polish small businesses, connected to KSeF**, the national e-invoicing system that becomes mandatory in 2026. Create an invoice, send it to KSeF with one click, and get back the official KSeF number, the signed receipt (UPO) and a PDF with the Ministry's QR verification code.
 
-Built with **.NET 10 (ASP.NET Core, EF Core, SQL Server)** and **Angular 22**. Tested against the Ministry of Finance's real KSeF TEST environment.
+Built with **.NET 10 (ASP.NET Core, EF Core, PostgreSQL)** and **Angular 22**. Tested against the Ministry of Finance's real KSeF TEST environment.
 
 ![Dashboard: this month's sales, unpaid and overdue invoices, net sales per month](docs/images/dashboard.png)
 
@@ -38,7 +38,7 @@ flowchart LR
         jobs["Hangfire jobs<br/>send · check status · get UPO"]
     end
 
-    db[("SQL Server<br/>Azure SQL in production")]
+    db[("PostgreSQL 17")]
     ksef["KSeF 2.0 API<br/>Ministry of Finance"]
     nbp["NBP API<br/>exchange rates"]
     wl["VAT white list<br/>company data by NIP"]
@@ -88,18 +88,18 @@ Each is explained in [docs/decisions.md](docs/decisions.md), with the reason and
 - **The NBP rate rule** (art. 31a): the last business day before the sale date, or the issue date when the invoice comes first, fetched once when issuing.
 - **Corrections** as before/after lines with differences, and why a correction drafted before another one was issued can't be issued.
 - **"Overdue" is computed, not stored**: it depends on today.
-- **A serverless database that may sleep**: an in-memory job queue that re-queues work from invoice states at startup, a health check that doesn't wake the database, and no database access during startup.
+- **A job queue that survives restarts without job tables**: Hangfire keeps its queue in memory, and at startup the app re-queues KSeF work from the invoices' states in the database.
 - **Bugs found only by running the production image**, and the tests that now guard them.
 
 ## Tech stack
 
 | | |
 |---|---|
-| Backend | C# 14, .NET 10, ASP.NET Core, EF Core 10, SQL Server, Hangfire, QuestPDF, QRCoder, ASP.NET Core Identity + JWT |
+| Backend | C# 14, .NET 10, ASP.NET Core, EF Core 10, PostgreSQL (Npgsql), Hangfire, QuestPDF, QRCoder, ASP.NET Core Identity + JWT |
 | Frontend | Angular 22 (standalone components, signals, zoneless), Angular Material, TypeScript strict mode |
-| Tests | xUnit, Testcontainers (real SQL Server), PdfPig, Vitest, Angular component harnesses |
+| Tests | xUnit, Testcontainers (real PostgreSQL), PdfPig, Vitest, Angular component harnesses |
 | Integrations | KSeF 2.0 (FA(3), XAdES for the TEST environment, AES/RSA), NBP exchange rates, VAT white list |
-| DevOps | Docker, Docker Compose, GitHub Actions, Caddy, Azure SQL |
+| DevOps | Docker, Docker Compose, GitHub Actions, Caddy, Linux VPS |
 
 ## Running locally
 
@@ -108,11 +108,11 @@ Requirements: .NET 10 SDK, Docker, Node.js 24.
 ### API
 
 ```bash
-cp .env.example .env          # then set your own SQL Server password
-docker compose up -d          # starts SQL Server
+cp .env.example .env          # then set your own database password
+docker compose up -d          # starts PostgreSQL
 
 # Store the connection string outside the repo (use the password from .env)
-dotnet user-secrets set "ConnectionStrings:Database"   "Server=localhost,1433;Database=QuickKsef;User Id=sa;Password=<your password>;Encrypt=True;TrustServerCertificate=True"   --project src/QuickKsef.Api
+dotnet user-secrets set "ConnectionStrings:Database"   "Host=localhost;Port=5432;Database=quickksef;Username=quickksef;Password=<your password>"   --project src/QuickKsef.Api
 
 # JWT signing key (any random string of at least 32 characters)
 dotnet user-secrets set "Jwt:SigningKey" "<random string>" --project src/QuickKsef.Api
@@ -144,7 +144,7 @@ Background jobs (sending to KSeF, status checks) run with Hangfire; in Developme
 ## Tests
 
 ```bash
-dotnet test                   # 274 backend tests; integration tests start SQL Server in Docker (Testcontainers)
+dotnet test                   # 276 backend tests; integration tests start PostgreSQL in Docker (Testcontainers)
 cd web && npm test            # 175 frontend tests (Vitest)
 ```
 
@@ -156,7 +156,7 @@ KSEF_LIVE_TESTS=1 dotnet test --filter "FullyQualifiedName~KsefLiveTests"
 
 ## Deployment
 
-One Docker image (API + Angular app) behind a Caddy reverse proxy, database in Azure SQL (serverless, free tier), deployed with a script that migrates the database and rolls back by itself if the new version isn't healthy: [docs/deployment.md](docs/deployment.md).
+Two containers (the app, which also serves the Angular app, and PostgreSQL) behind a Caddy reverse proxy on a Linux VPS, deployed with a script that migrates the database and rolls back by itself if the new version isn't healthy: [docs/deployment.md](docs/deployment.md).
 
 ## Documentation
 

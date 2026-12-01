@@ -20,7 +20,7 @@ RUN dotnet restore src/QuickKsef.Api/QuickKsef.Api.csproj
 RUN dotnet publish src/QuickKsef.Api/QuickKsef.Api.csproj -c Release -o /app --no-restore -p:UseAppHost=false
 RUN dotnet tool restore
 # Building the bundle starts the app's configuration, which requires these; they're not used or stored.
-RUN ConnectionStrings__Database="Server=unused" Jwt__SigningKey="build-time-placeholder-not-a-secret-0123456789" \
+RUN ConnectionStrings__Database="Host=unused;Database=unused" Jwt__SigningKey="build-time-placeholder-not-a-secret-0123456789" \
     dotnet ef migrations bundle --project src/QuickKsef.Infrastructure --startup-project src/QuickKsef.Api \
     --configuration Release --output /bundle/efbundle --force
 

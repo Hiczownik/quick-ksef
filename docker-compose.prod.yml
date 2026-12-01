@@ -2,33 +2,42 @@
 #
 #   docker compose -f docker-compose.prod.yml --env-file .env up -d --wait
 #
-# One container: the API also serves the Angular app. It publishes no ports. It joins FileHolder's compose network,
-# where FileHolder's Caddy (the only thing on ports 80/443) reaches it as "quickksef" and terminates HTTPS for
-# quickksef.fileholder.app. The database is Azure SQL (serverless, free tier), not on this server.
+# Two containers: the app (the API also serves the Angular app) and its own PostgreSQL. Neither publishes a port.
+# The app also joins FileHolder's compose network, where FileHolder's Caddy (the only thing on ports 80/443) reaches it
+# as "quickksef" and terminates HTTPS for quickksef.fileholder.app. The database is only on QuickKsef's own network,
+# so nothing else on the server (FileHolder included) can reach it.
 #
-# The image is built on the developer's machine and copied here by scripts/deploy.ps1 (no registry), so it is referred
-# to by version (QUICKKSEF_VERSION). Every setting and secret comes from the server's .env (.env.prod.example).
+# The app image is built on the developer's machine and copied here by scripts/deploy.ps1 (no registry), so it is
+# referred to by version (QUICKKSEF_VERSION). Every setting and secret comes from the server's .env (.env.prod.example).
 #
-# Hardening as in FileHolder: no new privileges, no Linux capabilities, a read-only filesystem with tmpfs for /tmp,
-# a memory limit, and logs rotated at 3 x 10 MB.
+# Hardening as in FileHolder: no new privileges, the fewest Linux capabilities, read-only filesystems with tmpfs where
+# something must be written, memory limits, and logs rotated at 3 x 10 MB.
 
 name: quickksef
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
 
 services:
   app:
     image: "quickksef:${QUICKKSEF_VERSION:?Set QUICKKSEF_VERSION in .env (deploy.ps1 does)}"
     restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
     environment:
       ASPNETCORE_ENVIRONMENT: Production
-      ConnectionStrings__Database: "${DATABASE_CONNECTION_STRING:?Set DATABASE_CONNECTION_STRING in .env (Azure SQL)}"
+      ConnectionStrings__Database: "Host=db;Database=quickksef;Username=quickksef;Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}"
       Jwt__SigningKey: "${JWT_SIGNING_KEY:?Set JWT_SIGNING_KEY in .env (at least 32 random characters)}"
       # The public demo talks to the Ministry's TEST environment: invoices there have no legal effect.
       Ksef__Environment: "${KSEF_ENVIRONMENT:-Test}"
-      # The job queue in memory, so the serverless database can pause (docs/decisions.md).
-      BackgroundJobs__Storage: InMemory
       # Only FileHolder's Caddy (fixed address in its network) may set X-Forwarded-For / -Proto.
       ForwardedHeaders__KnownProxies__0: "${PROXY_ADDRESS:-172.30.250.20}"
     networks:
+      default:
       edge:
         aliases: [quickksef]
     cap_drop: [ALL]
@@ -38,14 +47,48 @@ services:
     # Measured: ~130 MiB after sending an invoice to KSeF and generating PDFs.
     mem_limit: 384m
     stop_grace_period: 30s
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
-    # The image's health check calls /health, which doesn't touch the database (it would keep it awake).
+    logging: *logging
+    # The image's own health check calls /health.
+
+  db:
+    # The same image as FileHolder's database and QuickKsef's tests, pinned by digest.
+    image: postgres:17.12-alpine3.24@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: quickksef
+      POSTGRES_USER: quickksef
+      # Only applied when the volume is first created; changing it later means changing it in PostgreSQL too.
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}"
+    # No port: reach it with `docker compose -f docker-compose.prod.yml exec db psql -U quickksef`.
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    networks:
+      default:
+    # The entrypoint fixes the data directory's owner and drops to the postgres user.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETUID, SETGID]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: [/tmp, /var/run/postgresql]
+    shm_size: 64m
+    # A small database (invoices of a few users and short-lived demo accounts).
+    mem_limit: 256m
+    # Time for a clean shutdown (a checkpoint) instead of crash recovery on the next start.
+    stop_grace_period: 30s
+    logging: *logging
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U quickksef -d quickksef"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  # The invoices. Kept across deployments; backed up with the server's OVHcloud backups and pg_dump (docs/deployment.md).
+  db_data:
 
 networks:
+  # QuickKsef's own network: the app and its database.
+  default:
   edge:
     external: true
     # FileHolder's compose network: its project is in /opt/fileholder, so compose named it fileholder_default.

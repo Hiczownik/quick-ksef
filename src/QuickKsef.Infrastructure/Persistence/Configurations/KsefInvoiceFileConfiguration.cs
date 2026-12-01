@@ -18,8 +18,6 @@ internal sealed class KsefInvoiceFileConfiguration : IEntityTypeConfiguration<Ks
             .WithOne()
             .HasForeignKey<KsefInvoiceFile>(f => f.InvoiceId)
             .OnDelete(DeleteBehavior.Cascade);
-
-        builder.Property(f => f.Content).HasColumnType("varbinary(max)");
         builder.Property(f => f.Sha256).HasMaxLength(Sha256Length).IsFixedLength();
     }
 }
