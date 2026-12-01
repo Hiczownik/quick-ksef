@@ -165,3 +165,7 @@ Two containers (the app, which also serves the Angular app, and PostgreSQL) behi
 - [docs/decisions.md](docs/decisions.md): design decisions, each with its reason
 - [docs/PLAN.md](docs/PLAN.md): the plan the project was built to
 - [docs/deployment.md](docs/deployment.md): production setup and operations
+
+## License
+
+[MIT](LICENSE)
