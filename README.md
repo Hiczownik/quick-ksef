@@ -6,6 +6,8 @@
 
 Built with **.NET 10 (ASP.NET Core, EF Core, PostgreSQL)** and **Angular 22**. Tested against the Ministry of Finance's real KSeF TEST environment.
 
+**Live demo: [quickksef.fileholder.app](https://quickksef.fileholder.app)**. Click *Try the demo* on the login page: a private account with a year of sample invoices opens at once, no sign-up. Connect it to the KSeF TEST environment in *Company* and send an invoice for real. Demo accounts are deleted after 24 hours.
+
 ![Dashboard: this month's sales, unpaid and overdue invoices, net sales per month](docs/images/dashboard.png)
 
 ## What it does
