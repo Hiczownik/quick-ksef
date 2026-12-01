@@ -85,7 +85,7 @@ web/                         Angular app
 - [x] Correction invoices: before/after lines, KOR series, FA(3) KOR accepted by KSeF TEST
 - [x] Deployment setup: Docker image, compose behind FileHolder's Caddy, deploy script (docs/deployment.md)
 - [x] Database moved to PostgreSQL on the VPS (Azure sign-up kept failing)
-- [ ] First deployment to quickksef.fileholder.app (server .env, then deploy.ps1; DNS and Caddy are done)
+- [x] First deployment to quickksef.fileholder.app (December 2026)
 - [x] README with screenshots and architecture diagram
 
 ## Out of scope
