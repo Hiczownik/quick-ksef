@@ -7,13 +7,13 @@ An invoicing app for Polish small businesses, integrated with KSeF (Krajowy Syst
 | Part | Choice |
 |---|---|
 | Backend | .NET 10, ASP.NET Core controllers |
-| Database | SQL Server (Docker locally), EF Core migrations |
+| Database | PostgreSQL (Docker locally and in production), EF Core migrations; SQL Server until December 2026 (decisions.md) |
 | Auth | ASP.NET Core Identity + JWT (access + refresh token) |
-| Background jobs | Hangfire (SQL Server storage) |
+| Background jobs | Hangfire (in-memory queue, work resumed from invoice states) |
 | PDF | QuestPDF |
 | Frontend | Angular + Angular Material, English UI |
-| Tests | xUnit, Testcontainers (SQL Server), Angular unit tests, a few Playwright E2E |
-| CI/CD | GitHub Actions; deploy to VPS (app) + Azure SQL free tier (database) |
+| Tests | xUnit, Testcontainers (PostgreSQL), Angular unit tests, a few Playwright E2E |
+| CI/CD | GitHub Actions; deploy to the VPS (app and database) with a script |
 
 ## Architecture
 
@@ -83,8 +83,9 @@ web/                         Angular app
 - [x] Payments: mark issued invoices paid/unpaid, payment filter and badges (needed by the dashboard)
 - [x] Dashboard: revenue per month, unpaid and overdue invoices
 - [x] Correction invoices: before/after lines, KOR series, FA(3) KOR accepted by KSeF TEST
-- [x] Deployment setup: Docker image, compose behind FileHolder's Caddy, deploy script, Azure SQL free tier (docs/deployment.md)
-- [ ] First deployment to quickksef.fileholder.app (Azure account, DNS, FileHolder Caddy, server .env)
+- [x] Deployment setup: Docker image, compose behind FileHolder's Caddy, deploy script (docs/deployment.md)
+- [x] Database moved to PostgreSQL on the VPS (Azure sign-up kept failing)
+- [ ] First deployment to quickksef.fileholder.app (server .env, then deploy.ps1; DNS and Caddy are done)
 - [x] README with screenshots and architecture diagram
 
 ## Out of scope

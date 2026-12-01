@@ -433,3 +433,17 @@ A recruiter won't register and set up a company to look at an app. "Try the demo
 - **No password**: a demo account is reachable only through the tokens issued when it's created. Its address is in the reserved `.invalid` domain, so it can never receive mail.
 - **Limits**: 5 demos per hour per IP and at most 200 active at once (`Demo` and `RateLimiting` settings), so clicks can't fill the database.
 - **The app says it's a demo**: the access token carries a `demo_expires` claim, `/api/auth/me` returns it, and a banner shows when the account ends, with a way to create a real one.
+
+## PostgreSQL instead of SQL Server and Azure SQL
+
+The plan was SQL Server locally and Azure SQL's free serverless tier in production. Azure's sign-up kept failing at the card check, also after contacting support, and the app had to go live. So the database moved to **PostgreSQL in its own container on the VPS**, next to the app.
+
+- **Why PostgreSQL rather than SQL Server on the VPS**: SQL Server needs about 2 GB of memory on its own; PostgreSQL runs this app in about 40 MB. It's the same database FileHolder uses on that server, and just as common in Polish job ads.
+- **What changed in the code was small**, because EF Core hides the provider: `UseNpgsql`, `bytea` instead of `varbinary(max)`, PostgreSQL's `xmin` system column as the concurrency token instead of `rowversion`, the unique-violation code (`23505` instead of 2601/2627), the filtered index's quoting.
+- **Two behaviours that differ, and are now explicit and tested**:
+  - *Text comparison is case-sensitive* in PostgreSQL (SQL Server's default collation isn't), so searches compare `lower()` of both sides.
+  - *Npgsql stores only UTC instants* and refuses other offsets (KSeF answers in +01:00), so every `DateTimeOffset` goes through a UTC converter. The instant is the same.
+- **The migration history started over** (one `InitialCreate`): nothing had been deployed, so there was no data to carry.
+- **Its own database container**, not a database in FileHolder's PostgreSQL: the projects deploy, restore and get removed independently, and FileHolder's network can't reach QuickKsef's database.
+- **What stayed from the serverless design**, because it's still right: the in-memory Hangfire queue with work resumed from invoice states (no job tables, nothing polling the database every second), `/health` without the database, no database access during startup, demo cleanup without a timer.
+- **Backups**: OVHcloud's server backups plus a nightly `pg_dump` kept 14 days (docs/deployment.md).

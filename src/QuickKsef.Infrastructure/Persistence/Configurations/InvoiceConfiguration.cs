@@ -22,7 +22,8 @@ internal sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
 
         // Optimistic concurrency: an update fails if the row changed since it was read,
         // e.g. the same draft being issued twice at the same moment.
-        builder.Property<byte[]>("RowVersion").IsRowVersion();
+        // PostgreSQL's system column xmin, which changes on every update (Npgsql maps a uint row version to it).
+        builder.Property<uint>("RowVersion").IsRowVersion();
 
         builder.Property(i => i.Status).HasConversion<string>().HasMaxLength(20).IsUnicode(false);
         builder.Property(i => i.PaymentMethod).HasConversion<string>().HasMaxLength(20).IsUnicode(false);
@@ -30,7 +31,7 @@ internal sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
 
         // The last line of defence against duplicate numbers. Drafts have no number yet.
         builder.Property(i => i.Number).HasMaxLength(30).IsUnicode(false);
-        builder.HasIndex(i => new { i.OwnerId, i.Number }).IsUnique().HasFilter("[Number] IS NOT NULL");
+        builder.HasIndex(i => new { i.OwnerId, i.Number }).IsUnique().HasFilter("\"Number\" IS NOT NULL");
 
         // For the list: filter by status and issue date.
         builder.HasIndex(i => new { i.OwnerId, i.Status, i.IssueDate });

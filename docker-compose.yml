@@ -1,21 +1,27 @@
+# Development: the database only. The API and the Angular app run on the host (README, "Running locally").
+#
+#   docker compose up -d
+#
+# The same PostgreSQL image as production (docker-compose.prod.yml) and the integration tests, pinned by digest.
+
 services:
-  sqlserver:
-    image: mcr.microsoft.com/mssql/server:2022-latest
-    container_name: quickksef-sqlserver
+  postgres:
+    image: postgres:17.12-alpine3.24@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    container_name: quickksef-postgres
     environment:
-      ACCEPT_EULA: "Y"
-      MSSQL_PID: "Developer"
-      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD in .env (copy .env.example)}
+      POSTGRES_DB: quickksef
+      POSTGRES_USER: quickksef
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (copy .env.example)}
     ports:
-      - "1433:1433"
+      # Only on this computer, not the network.
+      - "127.0.0.1:5432:5432"
     volumes:
-      - sqlserver-data:/var/opt/mssql
+      - postgres-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -Q 'SELECT 1' || exit 1"]
-      interval: 10s
+      test: ["CMD-SHELL", "pg_isready -U quickksef -d quickksef"]
+      interval: 5s
       timeout: 5s
       retries: 10
-      start_period: 20s
 
 volumes:
-  sqlserver-data:
+  postgres-data:

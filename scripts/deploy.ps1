@@ -133,7 +133,9 @@ rm -f image.tar.gz
 
 previous=`$(grep '^QUICKKSEF_VERSION=' .env | cut -d= -f2 || true)
 
-# The migration bundle from the new image, with the server's connection string (from .env, via compose).
+# The database first (created with its volume on the first deploy), then the new image's migration bundle with the
+# server's connection string (from .env, via compose).
+QUICKKSEF_VERSION=$tag docker compose -f docker-compose.prod.yml up -d --wait db
 QUICKKSEF_VERSION=$tag docker compose -f docker-compose.prod.yml run --rm --no-deps --entrypoint sh app \
     -c './efbundle --connection "`$ConnectionStrings__Database"'
 

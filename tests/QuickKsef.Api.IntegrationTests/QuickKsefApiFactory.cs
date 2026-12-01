@@ -10,18 +10,21 @@ using QuickKsef.Api.IntegrationTests.Invoices;
 using QuickKsef.Application.Contractors;
 using QuickKsef.Application.Invoices;
 using QuickKsef.Infrastructure.Persistence;
-using Testcontainers.MsSql;
+using Testcontainers.PostgreSql;
 
 namespace QuickKsef.Api.IntegrationTests;
 
 /// <summary>
-/// Starts the real API against a real SQL Server running in a throwaway Docker container.
+/// Starts the real API against a real PostgreSQL running in a throwaway Docker container, the same image as in
+/// production (docker-compose.prod.yml).
 /// One container is shared by every test in the "Api" collection.
 /// </summary>
 public sealed class QuickKsefApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
-    private readonly MsSqlContainer _database = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2022-latest")
-        .Build();
+    public const string PostgresImage =
+        "postgres:17.12-alpine3.24@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73";
+
+    private readonly PostgreSqlContainer _database = new PostgreSqlBuilder(PostgresImage).Build();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {

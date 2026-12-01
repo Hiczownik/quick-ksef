@@ -16,7 +16,5 @@ internal sealed class KsefUpoConfiguration : IEntityTypeConfiguration<KsefUpo>
             .WithOne()
             .HasForeignKey<KsefUpo>(u => u.InvoiceId)
             .OnDelete(DeleteBehavior.Cascade);
-
-        builder.Property(u => u.Content).HasColumnType("varbinary(max)");
     }
 }

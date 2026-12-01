@@ -144,7 +144,8 @@ public class ContractorTests(QuickKsefApiFactory factory)
     }
 
     [Theory]
-    [InlineData("rav", "Bravo")]       // part of the name, any case
+    [InlineData("rav", "Bravo")]       // part of the name
+    [InlineData("BRAV", "Bravo")]      // any case: PostgreSQL compares text case-sensitively unless told not to
     [InlineData("768-000-24-66", "Bravo")] // full NIP in any format
     public async Task List_can_be_searched(string search, string expectedName)
     {
